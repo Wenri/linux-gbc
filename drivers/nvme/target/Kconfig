@@ -132,7 +132,6 @@ config NVME_MULTIKERNEL
 	tristate "NVMe over Fabrics Multikernel shared-memory transport"
 	depends on MULTIKERNEL
 	depends on NVME_TARGET
-	depends on NVME_CORE=y || NVME_CORE=NVME_TARGET
 	select NVME_FABRICS
 	select VMAP_PFN
 	help
