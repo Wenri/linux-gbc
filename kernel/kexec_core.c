@@ -469,6 +469,7 @@ struct page *kimage_alloc_control_pages(struct kimage *image,
 
 	switch (image->type) {
 	case KEXEC_TYPE_DEFAULT:
+	case KEXEC_TYPE_MULTIKERNEL:
 		pages = kimage_alloc_normal_control_pages(image, order);
 		break;
 #ifdef CONFIG_CRASH_DUMP
@@ -580,6 +581,9 @@ void kimage_free(struct kimage *image)
 
 	if (!image)
 		return;
+
+	if (image->type == KEXEC_TYPE_MULTIKERNEL)
+		kimage_free_multikernel(image);
 
 #ifdef CONFIG_CRASH_DUMP
 	if (image->vmcoreinfo_data_copy) {
@@ -948,6 +952,9 @@ int kimage_load_segment(struct kimage *image, int idx)
 		result = kimage_load_crash_segment(image, idx);
 		break;
 #endif
+	case KEXEC_TYPE_MULTIKERNEL:
+		result = kimage_load_multikernel_segment(image, idx);
+		break;
 	}
 
 	return result;

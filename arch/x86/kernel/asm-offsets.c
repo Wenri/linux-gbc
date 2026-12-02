@@ -25,6 +25,10 @@
 #include <xen/interface/xen.h>
 #endif
 
+#ifdef CONFIG_MULTIKERNEL
+#include <asm/multikernel.h>
+#endif
+
 #ifdef CONFIG_X86_32
 # include "asm-offsets_32.c"
 #else
@@ -40,6 +44,17 @@ static void __used common(void)
 	OFFSET(CPUINFO_cpuid_level, cpuinfo_x86, cpuid_level);
 	OFFSET(CPUINFO_x86_capability, cpuinfo_x86, x86_capability);
 	OFFSET(CPUINFO_x86_vendor_id, cpuinfo_x86, x86_vendor_id);
+
+#ifdef CONFIG_MULTIKERNEL
+	BLANK();
+	OFFSET(MK_CELL_word, mk_park_cell, word);
+	OFFSET(MK_CELL_cmd, mk_park_cell, cmd);
+	OFFSET(MK_CELL_arg, mk_park_cell, arg);
+	OFFSET(MK_CELL_gdt, mk_park_cell, gdt);
+	OFFSET(MK_CELL_gdt_entries, mk_park_cell, gdt_entries);
+	OFFSET(MK_CELL_idt, mk_park_cell, idt);
+	OFFSET(MK_CELL_idt_entries, mk_park_cell, idt_entries);
+#endif
 
 	BLANK();
 	OFFSET(TASK_threadsp, task_struct, thread.sp);

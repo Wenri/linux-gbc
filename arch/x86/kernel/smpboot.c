@@ -61,8 +61,10 @@
 #include <linux/cpuhotplug.h>
 #include <linux/mc146818rtc.h>
 #include <linux/acpi.h>
+#include <linux/multikernel.h>
 
 #include <asm/acpi.h>
+#include <asm/multikernel.h>
 #include <asm/cacheinfo.h>
 #include <asm/cpuid/api.h>
 #include <asm/desc.h>
@@ -989,6 +991,7 @@ int common_cpu_up(unsigned int cpu, struct task_struct *idle)
 	return 0;
 }
 
+extern unsigned long orig_boot_params;
 /*
  * NOTE - on most systems this is a PHYSICAL apic ID, but on multiquad
  * (ie clustered apic addressing mode), this is a LOGICAL apic ID.
@@ -997,14 +1000,30 @@ int common_cpu_up(unsigned int cpu, struct task_struct *idle)
  */
 static int do_boot_cpu(u32 apicid, unsigned int cpu, struct task_struct *idle)
 {
-	unsigned long start_ip = real_mode_header->trampoline_start;
+	unsigned long start_ip = 0;
 	int ret;
 
+	/*
+	 * For multikernel spawns without realmode, we use a custom wakeup
+	 * that doesn't need start_ip from the realmode trampoline.
+	 * The custom wakeup sets up the entry point directly.
+	 */
+	if (real_mode_header) {
+		start_ip = real_mode_header->trampoline_start;
 #ifdef CONFIG_X86_64
-	/* If 64-bit wakeup method exists, use the 64-bit mode trampoline IP */
-	if (apic->wakeup_secondary_cpu_64)
-		start_ip = real_mode_header->trampoline_start64;
+		/* If 64-bit wakeup method exists, use the 64-bit mode trampoline IP */
+		if (apic->wakeup_secondary_cpu_64)
+			start_ip = real_mode_header->trampoline_start64;
 #endif
+	} else {
+		/*
+		 * No realmode header - multikernel spawn using custom wakeup.
+		 * The custom wakeup function will provide the entry point.
+		 * Use secondary_startup_64 as a fallback if needed.
+		 */
+		start_ip = (unsigned long)secondary_startup_64;
+	}
+
 	idle->thread.sp = (unsigned long)task_pt_regs(idle);
 	initial_code = (unsigned long)start_secondary;
 
@@ -1043,12 +1062,15 @@ static int do_boot_cpu(u32 apicid, unsigned int cpu, struct task_struct *idle)
 
 	/*
 	 * Wake up a CPU in difference cases:
+	 * - A multikernel CPU waiting in its park cell leaves through it.
 	 * - Use a method from the APIC driver if one defined, with wakeup
 	 *   straight to 64-bit mode preferred over wakeup to RM.
 	 * Otherwise,
 	 * - Use an INIT boot APIC message
 	 */
-	if (apic->wakeup_secondary_cpu_64)
+	if (IS_ENABLED(CONFIG_MULTIKERNEL) && mk_starts_from_cell(apicid))
+		ret = mk_start_from_cell(apicid, cpu);
+	else if (apic->wakeup_secondary_cpu_64)
 		ret = apic->wakeup_secondary_cpu_64(apicid, start_ip, cpu);
 	else if (apic->wakeup_secondary_cpu)
 		ret = apic->wakeup_secondary_cpu(apicid, start_ip, cpu);
@@ -1365,6 +1387,9 @@ int native_cpu_disable(void)
 
 	cpu_disable_common();
 
+	if (cpu_departing(smp_processor_id()))
+		return 0;
+
         /*
          * Disable the local APIC. Otherwise IPI broadcasts will reach
          * it. It still responds normally to INIT, NMI, SMI, and SIPI
@@ -1484,10 +1509,39 @@ void __noreturn hlt_play_dead(void)
 		native_halt();
 }
 
+#ifdef CONFIG_MULTIKERNEL
+/*
+ * multikernel_play_dead - Park a multikernel pool CPU
+ *
+ * The CPU waits in its park table cell, where whichever kernel owns it
+ * next starts it. This function never returns; a CPU with no cell halts
+ * dead, still revivable via INIT.
+ */
+void __noreturn multikernel_play_dead(void)
+{
+	if (cpu_feature_enabled(X86_FEATURE_KERNEL_IBRS))
+		__update_spec_ctrl(0);
+
+	play_dead_common();
+
+	mk_park_this_cpu();
+
+	pr_emerg("CPU %d: no park cell, halting permanently\n",
+		 smp_processor_id());
+	while (1)
+		native_halt();
+}
+#endif
+
 void __noreturn native_play_dead(void)
 {
 	if (cpu_feature_enabled(X86_FEATURE_KERNEL_IBRS))
 		__update_spec_ctrl(0);
+
+	/* A spawn cannot send INIT/SIPI: it wakes a CPU only from its park cell */
+	if (IS_ENABLED(CONFIG_MULTIKERNEL) &&
+	    (cpu_departing(smp_processor_id()) || mk_spawned()))
+		multikernel_play_dead();
 
 	play_dead_common();
 	tboot_shutdown(TB_SHUTDOWN_WFS);

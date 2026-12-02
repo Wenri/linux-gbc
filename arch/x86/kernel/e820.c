@@ -1209,6 +1209,9 @@ __init void e820__reserve_resources_late(void)
 	 * doesn't properly list 'stolen RAM' as a system region
 	 * in the E820 map.
 	 */
+	if (!x86_platform.legacy.reserve_ram_buffers)
+		return;
+
 	for (u32 idx = 0; idx < e820_table->nr_entries; idx++) {
 		struct e820_entry *entry = &e820_table->entries[idx];
 		u64 start, end;
@@ -1262,6 +1265,26 @@ __init char * e820__memory_setup_default(void)
 	e820__update_table(e820_table);
 
 	return who;
+}
+
+/*
+ * Multikernel spawn memory setup - accepts any number of e820 entries
+ * without fallback to legacy BIOS memory probing.
+ */
+char *__init e820__memory_setup_multikernel(void)
+{
+	struct boot_e820_entry *entry = boot_params.e820_table;
+	u32 nr_entries = boot_params.e820_entries;
+
+	while (nr_entries) {
+		e820__range_add(entry->addr, entry->size, entry->type);
+		entry++;
+		nr_entries--;
+	}
+
+	e820__update_table(e820_table);
+
+	return "MULTIKERNEL";
 }
 
 /*
