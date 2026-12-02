@@ -127,3 +127,18 @@ config NVME_TARGET_PCI_EPF
 	  capable PCI controller.
 
 	  If unsure, say N.
+
+config NVME_MULTIKERNEL
+	tristate "NVMe over Fabrics Multikernel shared-memory transport"
+	depends on MULTIKERNEL
+	depends on NVME_TARGET
+	depends on NVME_CORE=y || NVME_CORE=NVME_TARGET
+	select NVME_FABRICS
+	select VMAP_PFN
+	help
+	  This enables the Multikernel shared-memory NVMe over Fabrics
+	  transport ("mk"), providing both host initiator and nvmet target
+	  sides over vmap_pfn shared pages and coalesced Multikernel IPI
+	  doorbells.
+
+	  If unsure, say N.

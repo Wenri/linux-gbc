@@ -203,6 +203,7 @@ void mk_ipi_rx_del(struct mk_instance *instance);
 #define MK_MSG_USER         0x4000
 #define MK_MSG_NETWORK      0x5000
 #define MK_MSG_PCI          0x6000
+#define MK_MSG_STORAGE      0x7000
 
 /*
  * MK_MSG_IO is the architecture's: how an instance has its host route

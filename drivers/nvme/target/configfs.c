@@ -39,6 +39,7 @@ static struct nvmet_type_name_map nvmet_transport[] = {
 	{ NVMF_TRTYPE_FC,	"fc" },
 	{ NVMF_TRTYPE_TCP,	"tcp" },
 	{ NVMF_TRTYPE_PCI,	"pci" },
+	{ NVMF_TRTYPE_MK,	"mk" },
 	{ NVMF_TRTYPE_LOOP,	"loop" },
 };
 
@@ -49,6 +50,7 @@ static const struct nvmet_type_name_map nvmet_addr_family[] = {
 	{ NVMF_ADDR_FAMILY_IB,		"ib" },
 	{ NVMF_ADDR_FAMILY_FC,		"fc" },
 	{ NVMF_ADDR_FAMILY_PCI,		"pci" },
+	{ NVMF_ADDR_FAMILY_MK,		"mk" },
 	{ NVMF_ADDR_FAMILY_LOOP,	"loop" },
 };
 
