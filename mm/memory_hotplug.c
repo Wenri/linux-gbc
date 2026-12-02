@@ -2589,7 +2589,7 @@ int offline_and_remove_subsections(u64 start, u64 size)
 	writeback_set_ratelimit();
 
 	remove_pfn_range_from_zone(zone, start_pfn, nr_pages);
-	arch_remove_memory(start, size, NULL);
+	arch_remove_memory(start, size, NULL, NULL);
 	/*
 	 * Only now does pfn_to_online_page() see the hole that keeps the zone
 	 * from being contiguous.

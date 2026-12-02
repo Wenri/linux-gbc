@@ -868,47 +868,59 @@ void *__init iommu_alloc_4k_pages(struct amd_iommu *iommu, gfp_t gfp,
 }
 
 /* allocates the memory where the IOMMU will log its events to */
+static int __init alloc_one_event_buffer(struct amd_iommu *iommu)
+{
+	iommu->evt_buf = iommu_alloc_4k_pages(iommu, GFP_KERNEL,
+					      amd_iommu_evtlog_size);
+	return iommu->evt_buf ? 0 : -ENOMEM;
+}
+
 static int __init alloc_event_buffer(void)
 {
 	struct amd_iommu *iommu;
+	int ret;
 
 	for_each_iommu(iommu) {
-		iommu->evt_buf = iommu_alloc_4k_pages(iommu, GFP_KERNEL,
-						      amd_iommu_evtlog_size);
-		if (!iommu->evt_buf)
-			return -ENOMEM;
+		ret = alloc_one_event_buffer(iommu);
+		if (ret)
+			return ret;
 	}
 
 	return 0;
 }
 
+static void iommu_enable_one_event_buffer(struct amd_iommu *iommu)
+{
+	u64 entry;
+
+	BUG_ON(iommu->evt_buf == NULL);
+
+	if (!is_kdump_kernel()) {
+		/*
+		 * Event buffer is re-used for kdump kernel and setting
+		 * of MMIO register is not required.
+		 */
+		entry = iommu_virt_to_phys(iommu->evt_buf);
+		entry |= (amd_iommu_evtlog_size == EVTLOG_SIZE_DEF) ?
+			EVTLOG_LEN_MASK_DEF : EVTLOG_LEN_MASK_MAX;
+
+		memcpy_toio(iommu->mmio_base + MMIO_EVT_BUF_OFFSET,
+			    &entry, sizeof(entry));
+	}
+
+	/* set head and tail to zero manually */
+	writel(0x00, iommu->mmio_base + MMIO_EVT_HEAD_OFFSET);
+	writel(0x00, iommu->mmio_base + MMIO_EVT_TAIL_OFFSET);
+
+	iommu_feature_enable(iommu, CONTROL_EVT_LOG_EN);
+}
+
 static void iommu_enable_event_buffer(void)
 {
 	struct amd_iommu *iommu;
-	u64 entry;
 
-	for_each_iommu(iommu) {
-		BUG_ON(iommu->evt_buf == NULL);
-
-		if (!is_kdump_kernel()) {
-			/*
-			 * Event buffer is re-used for kdump kernel and setting
-			 * of MMIO register is not required.
-			 */
-			entry = iommu_virt_to_phys(iommu->evt_buf);
-			entry |= (amd_iommu_evtlog_size == EVTLOG_SIZE_DEF) ?
-				EVTLOG_LEN_MASK_DEF : EVTLOG_LEN_MASK_MAX;
-
-			memcpy_toio(iommu->mmio_base + MMIO_EVT_BUF_OFFSET,
-				    &entry, sizeof(entry));
-		}
-
-		/* set head and tail to zero manually */
-		writel(0x00, iommu->mmio_base + MMIO_EVT_HEAD_OFFSET);
-		writel(0x00, iommu->mmio_base + MMIO_EVT_TAIL_OFFSET);
-
-		iommu_feature_enable(iommu, CONTROL_EVT_LOG_EN);
-	}
+	for_each_iommu(iommu)
+		iommu_enable_one_event_buffer(iommu);
 }
 
 /*
@@ -3738,6 +3750,8 @@ static int __init foreign_add(const struct amd_iommu_unit_desc *desc, u16 last_b
 	ret = foreign_features(iommu);
 	if (!ret)
 		ret = alloc_iommu_buffers(iommu);
+	if (!ret)
+		ret = alloc_one_event_buffer(iommu);
 	if (ret) {
 		free_iommu_buffers(iommu);
 		iommu_unmap_mmio_space(iommu);
@@ -3889,7 +3903,7 @@ int amd_iommu_claim(u64 base)
 	iommu_disable_irtcachedis(iommu);
 
 	iommu_enable_command_buffer(iommu);
-	iommu_enable_event_buffer(iommu);
+	iommu_enable_one_event_buffer(iommu);
 	iommu_enable_irtcachedis(iommu);
 	iommu_enable_2k_int(iommu);
 	iommu_set_device_table(iommu);
