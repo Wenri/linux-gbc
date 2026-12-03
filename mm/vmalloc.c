@@ -9,6 +9,7 @@
  */
 
 #include <linux/vmalloc.h>
+#include <linux/multikernel.h>
 #include <linux/mm.h>
 #include <linux/module.h>
 #include <linux/highmem.h>
@@ -3607,7 +3608,11 @@ static int vmap_pfn_apply(pte_t *pte, unsigned long addr, void *private)
 	unsigned long pfn = data->pfns[data->idx];
 	pte_t ptent;
 
+#ifdef CONFIG_MULTIKERNEL
+	if (WARN_ON_ONCE(READ_ONCE(host_instance) ? page_is_ram(pfn) : pfn_valid(pfn)))
+#else
 	if (WARN_ON_ONCE(pfn_valid(pfn)))
+#endif
 		return -EINVAL;
 
 	ptent = pte_mkspecial(pfn_pte(pfn, data->prot));
