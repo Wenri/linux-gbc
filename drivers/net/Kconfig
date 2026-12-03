@@ -628,6 +628,18 @@ config NETDEVSIM
 	  To compile this driver as a module, choose M here: the module
 	  will be called netdevsim.
 
+config MKNET
+	tristate "Multikernel shared-memory virtual Ethernet driver"
+	depends on MULTIKERNEL
+	help
+	  This driver provides a high-throughput shared-memory virtual Ethernet
+	  (mknet) transport between a Multikernel host instance (CID 0) and
+	  spawned child instances (CID >= 1), supporting 64 KiB TSO/GSO,
+	  checksum offload, GRO/NAPI polling, and coalesced IPI doorbells.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called mknet.
+
 config NET_FAILOVER
 	tristate "Failover driver"
 	select FAILOVER
