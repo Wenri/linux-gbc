@@ -816,9 +816,6 @@ static void damos_commit_quota_goal_union(
 		dst->nid = src->nid;
 		dst->memcg_id = src->memcg_id;
 		break;
-	case DAMOS_QUOTA_NODE_ELIGIBLE_MEM_BP:
-		dst->nid = src->nid;
-		break;
 	default:
 		break;
 	}
@@ -2166,7 +2163,7 @@ static inline u64 damos_get_some_mem_psi_total(void)
 #endif	/* CONFIG_PSI */
 
 static void damos_set_psi_current_val(u64 now_psi_total,
-		struct damos_quota_goal *goal, struct damos *s)
+		struct damos_quota_goal *goal)
 {
 	u64 last_psi_total = goal->last_psi_total;
 
@@ -2176,15 +2173,7 @@ static void damos_set_psi_current_val(u64 now_psi_total,
 		return;
 	}
 	/* uninitialized last_psi_total; make no effect this round */
-	if (s->quota.goal_tuner == DAMOS_QUOTA_GOAL_TUNER_CONSIST) {
-		goal->current_value = goal->target_value;
-		return;
-	}
-	/* let temporal tuner show the same achievement as in the last round */
-	if (!s->quota.esz)
-		goal->current_value = goal->target_value;
-	else
-		goal->current_value = 0;
+	goal->current_value = goal->target_value;
 }
 
 #ifdef CONFIG_NUMA
@@ -2308,7 +2297,7 @@ static void damos_set_quota_goal_current_value(struct damos_quota_goal *goal)
 		break;
 	case DAMOS_QUOTA_SOME_MEM_PSI_US:
 		now_psi_total = damos_get_some_mem_psi_total();
-		damos_set_psi_current_val(now_psi_total, goal, s);
+		damos_set_psi_current_val(now_psi_total, goal);
 		break;
 	case DAMOS_QUOTA_NODE_MEM_USED_BP:
 	case DAMOS_QUOTA_NODE_MEM_FREE_BP:
