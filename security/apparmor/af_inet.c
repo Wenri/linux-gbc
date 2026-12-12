@@ -1197,7 +1197,6 @@ static aa_state_t match_addr_iface(struct aa_profile *profile,
 				   const struct sock *sk, int ifidx,
 				   struct aa_perms **p, const char **info)
 {
-	aa_state_t tmp = state;
 	state = match_addr_info(policy->dfa, state, maddr, info);
 	*p = early_match(policy, state, request);
 	if (*p)
