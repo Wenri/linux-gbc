@@ -254,15 +254,6 @@ static inline bool userfaultfd_huge_must_wait(struct userfaultfd_ctx *ctx,
 	if (pte_is_uffd_marker(pte))
 		return true;
 	/*
-	 * Concurrent migration may have replaced the present PTE with a
-	 * non-marker swap entry between fault delivery and this lockless
-	 * re-check. huge_pte_write() on a swap entry decodes random offset
-	 * bits, so gate it on pte_present(). The migration completion path
-	 * will re-deliver the fault if it still needs userspace.
-	 */
-	if (!pte_present(pte))
-		return false;
-	/*
 	 * If VMA has UFFD WP faults enabled and WP fault, wait for userspace to
 	 * resolve the fault.
 	 */
@@ -348,17 +339,6 @@ again:
 	/* UFFD PTE markers require userspace to resolve the fault. */
 	if (pte_is_uffd_marker(ptent))
 		goto out;
-	/*
-	 * Concurrent swap-out / migration may have replaced the present PTE
-	 * with a non-marker swap entry between fault delivery and this
-	 * lockless re-check. pte_write() on a swap entry decodes random
-	 * offset bits, so gate it on pte_present(). The page-in path will
-	 * re-deliver the fault if it still needs userspace.
-	 */
-	if (!pte_present(ptent)) {
-		ret = false;
-		goto out;
-	}
 	/*
 	 * If VMA has UFFD WP faults enabled and WP fault, wait for userspace to
 	 * resolve the fault.
@@ -806,8 +786,6 @@ void mremap_userfaultfd_fail(struct vm_userfaultfd_ctx *vm_ctx)
 	if (!ctx)
 		return;
 
-	atomic_dec(&ctx->mmap_changing);
-	VM_WARN_ON_ONCE(atomic_read(&ctx->mmap_changing) < 0);
 	userfaultfd_ctx_put(ctx);
 }
 
@@ -1260,6 +1238,8 @@ static __always_inline int validate_unaligned_range(
 		return -EINVAL;
 	if (!len)
 		return -EINVAL;
+	if (start < mmap_min_addr)
+		return -EINVAL;
 	if (start >= task_size)
 		return -EINVAL;
 	if (len > task_size - start)
@@ -1309,7 +1289,7 @@ static int userfaultfd_register(struct userfaultfd_ctx *ctx,
 	if (uffdio_register.mode & UFFDIO_REGISTER_MODE_MISSING)
 		vm_flags |= VM_UFFD_MISSING;
 	if (uffdio_register.mode & UFFDIO_REGISTER_MODE_WP) {
-		if (!pgtable_supports_uffd())
+		if (!pgtable_supports_uffd_wp())
 			goto out;
 
 		vm_flags |= VM_UFFD_WP;
@@ -2019,7 +1999,7 @@ static int userfaultfd_api(struct userfaultfd_ctx *ctx,
 	uffdio_api.features &=
 		~(UFFD_FEATURE_MINOR_HUGETLBFS | UFFD_FEATURE_MINOR_SHMEM);
 #endif
-	if (!pgtable_supports_uffd())
+	if (!pgtable_supports_uffd_wp())
 		uffdio_api.features &= ~UFFD_FEATURE_PAGEFAULT_FLAG_WP;
 
 	if (!uffd_supports_wp_marker()) {
