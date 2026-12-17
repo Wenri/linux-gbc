@@ -108,7 +108,7 @@ static inline u64 pdptr_rsvd_bits(struct kvm_vcpu *vcpu)
 /*
  * Load the pae pdptrs.  Return 1 if they are all valid, 0 otherwise.
  */
-int load_pdptrs(struct kvm_vcpu *vcpu, unsigned long cr3)
+int load_pdptrs(struct kvm_vcpu *vcpu, x86_reg_t cr3)
 {
 	struct kvm_mmu *mmu = vcpu->arch.walk_mmu;
 	gfn_t pdpt_gfn = cr3 >> PAGE_SHIFT;
@@ -156,7 +156,7 @@ int load_pdptrs(struct kvm_vcpu *vcpu, unsigned long cr3)
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(load_pdptrs);
 
-static bool kvm_is_valid_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
+static bool kvm_is_valid_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0)
 {
 #ifdef CONFIG_X86_64
 	if (cr0 & 0xffffffff00000000UL)
@@ -172,9 +172,9 @@ static bool kvm_is_valid_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
 	return kvm_x86_call(is_valid_cr0)(vcpu, cr0);
 }
 
-int kvm_set_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
+int kvm_set_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0)
 {
-	unsigned long old_cr0 = kvm_read_cr0(vcpu);
+	x86_reg_t old_cr0 = kvm_read_cr0(vcpu);
 
 	if (!kvm_is_valid_cr0(vcpu, cr0))
 		return 1;
@@ -216,13 +216,13 @@ int kvm_set_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_set_cr0);
 
-void kvm_lmsw(struct kvm_vcpu *vcpu, unsigned long msw)
+void kvm_lmsw(struct kvm_vcpu *vcpu, x86_reg_t msw)
 {
 	(void)kvm_set_cr0(vcpu, kvm_read_cr0_bits(vcpu, ~0x0eul) | (msw & 0x0f));
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_lmsw);
 
-int kvm_set_cr3(struct kvm_vcpu *vcpu, unsigned long cr3)
+int kvm_set_cr3(struct kvm_vcpu *vcpu, x86_reg_t cr3)
 {
 	bool skip_tlb_flush = false;
 	unsigned long pcid = 0;
@@ -271,13 +271,13 @@ handle_tlb_flush:
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_set_cr3);
 
-static bool kvm_is_valid_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
+static bool kvm_is_valid_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4)
 {
 	return __kvm_is_valid_cr4(vcpu, cr4) &&
 	       kvm_x86_call(is_valid_cr4)(vcpu, cr4);
 }
 
-void kvm_post_set_cr4(struct kvm_vcpu *vcpu, unsigned long old_cr4, unsigned long cr4)
+void kvm_post_set_cr4(struct kvm_vcpu *vcpu, x86_reg_t old_cr4, x86_reg_t cr4)
 {
 	if ((cr4 ^ old_cr4) & KVM_MMU_CR4_ROLE_BITS)
 		kvm_mmu_reset_context(vcpu);
@@ -319,9 +319,9 @@ void kvm_post_set_cr4(struct kvm_vcpu *vcpu, unsigned long old_cr4, unsigned lon
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_post_set_cr4);
 
-int kvm_set_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
+int kvm_set_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4)
 {
-	unsigned long old_cr4 = kvm_read_cr4(vcpu);
+	x86_reg_t old_cr4 = kvm_read_cr4(vcpu);
 
 	if (!kvm_is_valid_cr4(vcpu, cr4))
 		return 1;
@@ -353,7 +353,7 @@ int kvm_set_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_set_cr4);
 
-int kvm_set_cr8(struct kvm_vcpu *vcpu, unsigned long cr8)
+int kvm_set_cr8(struct kvm_vcpu *vcpu, x86_reg_t cr8)
 {
 	if (cr8 & CR8_RESERVED_BITS)
 		return 1;
@@ -365,7 +365,7 @@ int kvm_set_cr8(struct kvm_vcpu *vcpu, unsigned long cr8)
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_set_cr8);
 
-unsigned long kvm_get_cr8(struct kvm_vcpu *vcpu)
+x86_reg_t kvm_get_cr8(struct kvm_vcpu *vcpu)
 {
 	if (lapic_in_kernel(vcpu))
 		return kvm_lapic_get_cr8(vcpu);
@@ -666,7 +666,7 @@ void kvm_update_dr0123(struct kvm_vcpu *vcpu)
 
 void kvm_update_dr7(struct kvm_vcpu *vcpu)
 {
-	unsigned long dr7;
+	x86_reg_t dr7;
 
 	if (vcpu->guest_debug & KVM_GUESTDBG_USE_HW_BP)
 		dr7 = vcpu->arch.guest_debug_dr7;
@@ -691,7 +691,7 @@ static u64 kvm_dr6_fixed(struct kvm_vcpu *vcpu)
 	return fixed;
 }
 
-int kvm_set_dr(struct kvm_vcpu *vcpu, int dr, unsigned long val)
+int kvm_set_dr(struct kvm_vcpu *vcpu, int dr, x86_reg_t val)
 {
 	size_t size = ARRAY_SIZE(vcpu->arch.db);
 
@@ -720,7 +720,7 @@ int kvm_set_dr(struct kvm_vcpu *vcpu, int dr, unsigned long val)
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_set_dr);
 
-unsigned long kvm_get_dr(struct kvm_vcpu *vcpu, int dr)
+x86_reg_t kvm_get_dr(struct kvm_vcpu *vcpu, int dr)
 {
 	size_t size = ARRAY_SIZE(vcpu->arch.db);
 

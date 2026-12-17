@@ -130,15 +130,15 @@ DEFINE_GUEST_HANDLE_STRUCT(cpu_user_regs);
 
 #undef __DECL_REG
 
-#define xen_pfn_to_cr3(pfn) ((unsigned long)(pfn) << 12)
-#define xen_cr3_to_pfn(cr3) ((unsigned long)(cr3) >> 12)
+#define xen_pfn_to_cr3(pfn) ((xen_ulong_t)(pfn) << 12)
+#define xen_cr3_to_pfn(cr3) ((xen_ulong_t)(cr3) >> 12)
 
 struct arch_vcpu_info {
-    unsigned long cr2;
-    unsigned long pad; /* sizeof(vcpu_info_t) == 64 */
+    xen_ulong_t cr2;
+    xen_ulong_t pad; /* sizeof(vcpu_info_t) == 64 */
 };
 
-typedef unsigned long xen_callback_t;
+typedef xen_ulong_t xen_callback_t;
 
 #define XEN_CALLBACK(__cs, __rip)				\
 	((unsigned long)(__rip))

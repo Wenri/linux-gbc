@@ -15,11 +15,11 @@ extern void set_vsyscall_pgtable_user_bits(pgd_t *root);
  * Returns true if handled.
  */
 extern bool emulate_vsyscall(unsigned long error_code,
-			     struct pt_regs *regs, unsigned long address);
+			     struct pt_regs *regs, x86_reg_t address);
 #else
 static inline void map_vsyscall(void) {}
 static inline bool emulate_vsyscall(unsigned long error_code,
-				    struct pt_regs *regs, unsigned long address)
+				    struct pt_regs *regs, x86_reg_t address)
 {
 	return false;
 }
@@ -29,7 +29,7 @@ static inline bool emulate_vsyscall(unsigned long error_code,
  * The (legacy) vsyscall page is the long page in the kernel portion
  * of the address space that has user-accessible permissions.
  */
-static inline bool is_vsyscall_vaddr(unsigned long vaddr)
+static inline bool is_vsyscall_vaddr(x86_reg_t vaddr)
 {
 	return unlikely((vaddr & PAGE_MASK) == VSYSCALL_ADDR);
 }

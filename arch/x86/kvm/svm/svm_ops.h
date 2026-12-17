@@ -46,7 +46,7 @@ static inline void stgi(void)
 	svm_asm(stgi);
 }
 
-static inline void invlpga(unsigned long addr, u32 asid)
+static inline void invlpga(gva_t addr, u32 asid)
 {
 	svm_asm2(invlpga, "c"(asid), "a"(addr));
 }
@@ -56,7 +56,7 @@ static inline void invlpga(unsigned long addr, u32 asid)
  * VMSAVE, VMLOAD, etc... is still controlled by the effective address size,
  * hence 'unsigned long' instead of 'hpa_t'.
  */
-static __always_inline void vmsave(unsigned long pa)
+static __always_inline void vmsave(x86_reg_t pa)
 {
 	svm_asm1(vmsave, "a" (pa), "memory");
 }

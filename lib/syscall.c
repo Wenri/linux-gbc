@@ -7,7 +7,7 @@
 
 static int collect_syscall(struct task_struct *target, struct syscall_info *info)
 {
-	unsigned long args[6] = { };
+	__kernel_ulong_t args[6] = { };
 	struct pt_regs *regs;
 
 	if (!try_get_task_stack(target)) {

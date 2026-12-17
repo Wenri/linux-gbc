@@ -266,7 +266,7 @@ static inline void task_sig(struct seq_file *m, struct task_struct *p)
 	sigset_t pending, shpending, blocked, ignored, caught;
 	int num_threads = 0;
 	unsigned int qsize = 0;
-	unsigned long qlim = 0;
+	__kernel_ulong_t qlim = 0;
 
 	sigemptyset(&pending);
 	sigemptyset(&shpending);

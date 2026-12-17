@@ -174,7 +174,7 @@ static inline bool invalid_selector(u16 value)
 
 #define FLAG_MASK		FLAG_MASK_32
 
-static unsigned long *pt_regs_access(struct pt_regs *regs, unsigned long regno)
+static x86_reg_t *pt_regs_access(struct pt_regs *regs, unsigned long regno)
 {
 	BUILD_BUG_ON(offsetof(struct pt_regs, bx) != 0);
 	return &regs->bx + (regno >> 2);
@@ -240,7 +240,7 @@ static int set_segment_reg(struct task_struct *task,
 
 #define FLAG_MASK		(FLAG_MASK_32 | X86_EFLAGS_NT)
 
-static unsigned long *pt_regs_access(struct pt_regs *regs, unsigned long offset)
+static x86_reg_t *pt_regs_access(struct pt_regs *regs, unsigned long offset)
 {
 	BUILD_BUG_ON(offsetof(struct pt_regs, r15) != 0);
 	return &regs->r15 + (offset / sizeof(regs->r15));
@@ -372,7 +372,7 @@ static int set_flags(struct task_struct *task, unsigned long value)
 }
 
 static int putreg(struct task_struct *child,
-		  unsigned long offset, unsigned long value)
+		  unsigned long offset, x86_reg_t value)
 {
 	switch (offset) {
 	case offsetof(struct user_regs_struct, cs):
@@ -404,7 +404,7 @@ static int putreg(struct task_struct *child,
 	return 0;
 }
 
-static unsigned long getreg(struct task_struct *task, unsigned long offset)
+static x86_reg_t getreg(struct task_struct *task, unsigned long offset)
 {
 	switch (offset) {
 	case offsetof(struct user_regs_struct, cs):
@@ -436,7 +436,7 @@ static int genregs_get(struct task_struct *target,
 	int reg;
 
 	for (reg = 0; to.left; reg++)
-		membuf_store(&to, getreg(target, reg * sizeof(unsigned long)));
+		membuf_store(&to, getreg(target, reg * sizeof(x86_reg_t)));
 	return 0;
 }
 
@@ -447,16 +447,16 @@ static int genregs_set(struct task_struct *target,
 {
 	int ret = 0;
 	if (kbuf) {
-		const unsigned long *k = kbuf;
+		const x86_reg_t *k = kbuf;
 		while (count >= sizeof(*k) && !ret) {
 			ret = putreg(target, pos, *k++);
 			count -= sizeof(*k);
 			pos += sizeof(*k);
 		}
 	} else {
-		const unsigned long  __user *u = ubuf;
+		const x86_reg_t  __user *u = ubuf;
 		while (count >= sizeof(*u) && !ret) {
-			unsigned long word;
+			x86_reg_t word;
 			ret = __get_user(word, u++);
 			if (ret)
 				break;
@@ -728,7 +728,7 @@ static const struct user_regset_view user_x86_64_view; /* Initialized below. */
 #endif
 
 long arch_ptrace(struct task_struct *child, long request,
-		 unsigned long addr, unsigned long data)
+		 unsigned long addr, __kernel_ulong_t data)
 {
 	int ret;
 	unsigned long __user *datap = (unsigned long __user *)data;
@@ -744,7 +744,7 @@ long arch_ptrace(struct task_struct *child, long request,
 	switch (request) {
 	/* read the word at location addr in the USER area. */
 	case PTRACE_PEEKUSR: {
-		unsigned long tmp;
+		x86_reg_t tmp;
 
 		ret = -EIO;
 		if ((addr & (sizeof(data) - 1)) || addr >= sizeof(struct user))

@@ -241,12 +241,12 @@ void print_cpu_msr(struct cpuinfo_x86 *);
 /*
  * Friendlier CR3 helpers.
  */
-static inline unsigned long read_cr3_pa(void)
+static inline x86_reg_t read_cr3_pa(void)
 {
 	return __read_cr3() & CR3_ADDR_MASK;
 }
 
-static inline unsigned long native_read_cr3_pa(void)
+static inline x86_reg_t native_read_cr3_pa(void)
 {
 	return __native_read_cr3() & CR3_ADDR_MASK;
 }
@@ -427,13 +427,13 @@ DECLARE_PER_CPU_CACHE_HOT(bool, hardirq_stack_inuse);
 DECLARE_PER_CPU_CACHE_HOT(struct irq_stack *, softirq_stack_ptr);
 #endif
 
-DECLARE_PER_CPU_CACHE_HOT(unsigned long, cpu_current_top_of_stack);
+DECLARE_PER_CPU_CACHE_HOT(x86_reg_t, cpu_current_top_of_stack);
 /* const-qualified alias provided by the linker. */
-DECLARE_PER_CPU_CACHE_HOT(const unsigned long __percpu_seg_override,
+DECLARE_PER_CPU_CACHE_HOT(const x86_reg_t __percpu_seg_override,
 			  const_cpu_current_top_of_stack);
 
 #ifdef CONFIG_X86_64
-static inline unsigned long cpu_kernelmode_gs_base(int cpu)
+static inline x86_reg_t cpu_kernelmode_gs_base(int cpu)
 {
 #ifdef CONFIG_SMP
 	return per_cpu_offset(cpu);
@@ -467,8 +467,8 @@ struct thread_struct {
 #endif
 
 #ifdef CONFIG_X86_64
-	unsigned long		fsbase;
-	unsigned long		gsbase;
+	x86_reg_t		fsbase;
+	x86_reg_t		gsbase;
 #else
 	/*
 	 * XXX: this could presumably be unsigned short.  Alternatively,
@@ -481,13 +481,13 @@ struct thread_struct {
 	/* Save middle states of ptrace breakpoints */
 	struct perf_event	*ptrace_bps[HBP_NUM];
 	/* Debug status used for traps, single steps, etc... */
-	unsigned long           virtual_dr6;
+	x86_reg_t               virtual_dr6;
 	/* Keep track of the exact dr7 value set by the user */
-	unsigned long           ptrace_dr7;
+	x86_reg_t               ptrace_dr7;
 	/* Fault info: */
-	unsigned long		cr2;
-	unsigned long		trap_nr;
-	unsigned long		error_code;
+	x86_reg_t		cr2;
+	x86_reg_t		trap_nr;
+	x86_reg_t		error_code;
 #ifdef CONFIG_VM86
 	/* Virtual 86 mode info */
 	struct vm86		*vm86;

@@ -1015,7 +1015,7 @@ struct fast_pool {
 static void mix_interrupt_randomness(struct timer_list *work);
 
 static DEFINE_PER_CPU(struct fast_pool, irq_randomness) = {
-#ifdef CONFIG_64BIT
+#if BITS_PER_LONG == 64
 #define FASTMIX_PERM SIPHASH_PERMUTATION
 	.pool = { SIPHASH_CONST_0, SIPHASH_CONST_1, SIPHASH_CONST_2, SIPHASH_CONST_3 },
 #else

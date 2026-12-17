@@ -22,23 +22,23 @@ __visible void ret_from_fork(struct task_struct *prev, struct pt_regs *regs,
  */
 struct inactive_task_frame {
 #ifdef CONFIG_X86_64
-	unsigned long r15;
-	unsigned long r14;
-	unsigned long r13;
-	unsigned long r12;
+	x86_reg_t r15;
+	x86_reg_t r14;
+	x86_reg_t r13;
+	x86_reg_t r12;
 #else
-	unsigned long flags;
-	unsigned long si;
-	unsigned long di;
+	x86_reg_t flags;
+	x86_reg_t si;
+	x86_reg_t di;
 #endif
-	unsigned long bx;
+	x86_reg_t bx;
 
 	/*
 	 * These two fields must be together.  They form a stack frame header,
 	 * needed by get_frame_pointer().
 	 */
-	unsigned long bp;
-	unsigned long ret_addr;
+	x86_reg_t bp;
+	x86_reg_t ret_addr;
 };
 
 struct fork_frame {

@@ -133,12 +133,12 @@
 	KVM_ARCH_REQ_FLAGS(34, KVM_REQUEST_WAIT)
 
 #define CR0_RESERVED_BITS                                               \
-	(~(unsigned long)(X86_CR0_PE | X86_CR0_MP | X86_CR0_EM | X86_CR0_TS \
+	(~(x86_reg_t)(X86_CR0_PE | X86_CR0_MP | X86_CR0_EM | X86_CR0_TS \
 			  | X86_CR0_ET | X86_CR0_NE | X86_CR0_WP | X86_CR0_AM \
 			  | X86_CR0_NW | X86_CR0_CD | X86_CR0_PG))
 
 #define CR4_RESERVED_BITS                                               \
-	(~(unsigned long)(X86_CR4_VME | X86_CR4_PVI | X86_CR4_TSD | X86_CR4_DE\
+	(~(x86_reg_t)(X86_CR4_VME | X86_CR4_PVI | X86_CR4_TSD | X86_CR4_DE\
 			  | X86_CR4_PSE | X86_CR4_PAE | X86_CR4_MCE     \
 			  | X86_CR4_PGE | X86_CR4_PCE | X86_CR4_OSFXSR | X86_CR4_PCIDE \
 			  | X86_CR4_OSXSAVE | X86_CR4_SMEP | X86_CR4_FSGSBASE \
@@ -146,7 +146,7 @@
 			  | X86_CR4_SMAP | X86_CR4_PKE | X86_CR4_UMIP \
 			  | X86_CR4_LAM_SUP | X86_CR4_CET))
 
-#define CR8_RESERVED_BITS (~(unsigned long)X86_CR8_TPR)
+#define CR8_RESERVED_BITS (~(x86_reg_t)X86_CR8_TPR)
 
 
 
@@ -463,7 +463,7 @@ struct kvm_page_fault;
  * current mmu mode.
  */
 struct kvm_mmu {
-	unsigned long (*get_guest_pgd)(struct kvm_vcpu *vcpu);
+	x86_reg_t (*get_guest_pgd)(struct kvm_vcpu *vcpu);
 	u64 (*get_pdptr)(struct kvm_vcpu *vcpu, int index);
 	int (*page_fault)(struct kvm_vcpu *vcpu, struct kvm_page_fault *fault);
 	void (*inject_page_fault)(struct kvm_vcpu *vcpu,
@@ -753,7 +753,7 @@ struct kvm_vcpu_xen {
 	u64 last_steal;
 	u64 runstate_entry_time;
 	u64 runstate_times[4];
-	unsigned long evtchn_pending_sel;
+	x86_reg_t evtchn_pending_sel;
 	u32 vcpu_id; /* The Xen / ACPI vCPU ID */
 	u32 timer_virq;
 	u64 timer_expires; /* In guest epoch */
@@ -771,7 +771,7 @@ struct kvm_queued_exception {
 	bool has_error_code;
 	u8 vector;
 	u32 error_code;
-	unsigned long payload;
+	x86_reg_t payload;
 	bool has_payload;
 };
 
@@ -801,18 +801,18 @@ struct kvm_vcpu_arch {
 	 * rip and regs accesses must go through
 	 * kvm_{register,rip}_{read,write} functions.
 	 */
-	unsigned long regs[NR_VCPU_REGS];
+	x86_reg_t regs[NR_VCPU_REGS];
 	u32 regs_avail;
 	u32 regs_dirty;
 
-	unsigned long cr0;
-	unsigned long cr0_guest_owned_bits;
-	unsigned long cr2;
-	unsigned long cr3;
-	unsigned long cr4;
-	unsigned long cr4_guest_owned_bits;
-	unsigned long cr4_guest_rsvd_bits;
-	unsigned long cr8;
+	x86_reg_t cr0;
+	x86_reg_t cr0_guest_owned_bits;
+	x86_reg_t cr2;
+	x86_reg_t cr3;
+	x86_reg_t cr4;
+	x86_reg_t cr4_guest_owned_bits;
+	x86_reg_t cr4_guest_rsvd_bits;
+	x86_reg_t cr8;
 	u32 host_pkru;
 	u32 pkru;
 	u32 hflags;
@@ -946,7 +946,7 @@ struct kvm_vcpu_arch {
 	bool emulate_regs_need_sync_to_vcpu;
 	bool emulate_regs_need_sync_from_vcpu;
 	int (*complete_userspace_io)(struct kvm_vcpu *vcpu);
-	unsigned long cui_linear_rip;
+	gva_t cui_linear_rip;
 	int cui_rdmsr_imm_reg;
 
 	gpa_t time;
@@ -993,11 +993,11 @@ struct kvm_vcpu_arch {
 	u64 pat;
 
 	unsigned switch_db_regs;
-	unsigned long db[KVM_NR_DB_REGS];
-	unsigned long dr6;
-	unsigned long dr7;
-	unsigned long eff_db[KVM_NR_DB_REGS];
-	unsigned long guest_debug_dr7;
+	x86_reg_t db[KVM_NR_DB_REGS];
+	x86_reg_t dr6;
+	x86_reg_t dr7;
+	x86_reg_t eff_db[KVM_NR_DB_REGS];
+	x86_reg_t guest_debug_dr7;
 	u64 msr_platform_info;
 	u64 msr_misc_features_enables;
 
@@ -1017,7 +1017,7 @@ struct kvm_vcpu_arch {
 	struct kvm_pmu pmu;
 
 	/* used for guest single stepping over the given code position */
-	unsigned long singlestep_rip;
+	gva_t singlestep_rip;
 
 #ifdef CONFIG_KVM_HYPERV
 	bool hyperv_enabled;
@@ -1028,8 +1028,8 @@ struct kvm_vcpu_arch {
 #endif
 	cpumask_var_t wbinvd_dirty_mask;
 
-	unsigned long last_retry_eip;
-	unsigned long last_retry_addr;
+	gva_t last_retry_eip;
+	gva_t last_retry_addr;
 
 	struct {
 		bool halted;
@@ -1785,21 +1785,21 @@ struct kvm_x86_ops {
 	void (*set_segment)(struct kvm_vcpu *vcpu,
 			    struct kvm_segment *var, int seg);
 	void (*get_cs_db_l_bits)(struct kvm_vcpu *vcpu, int *db, int *l);
-	bool (*is_valid_cr0)(struct kvm_vcpu *vcpu, unsigned long cr0);
-	void (*set_cr0)(struct kvm_vcpu *vcpu, unsigned long cr0);
-	void (*post_set_cr3)(struct kvm_vcpu *vcpu, unsigned long cr3);
-	bool (*is_valid_cr4)(struct kvm_vcpu *vcpu, unsigned long cr4);
-	void (*set_cr4)(struct kvm_vcpu *vcpu, unsigned long cr4);
+	bool (*is_valid_cr0)(struct kvm_vcpu *vcpu, x86_reg_t cr0);
+	void (*set_cr0)(struct kvm_vcpu *vcpu, x86_reg_t cr0);
+	void (*post_set_cr3)(struct kvm_vcpu *vcpu, x86_reg_t cr3);
+	bool (*is_valid_cr4)(struct kvm_vcpu *vcpu, x86_reg_t cr4);
+	void (*set_cr4)(struct kvm_vcpu *vcpu, x86_reg_t cr4);
 	int (*set_efer)(struct kvm_vcpu *vcpu, u64 efer);
 	void (*get_idt)(struct kvm_vcpu *vcpu, struct desc_ptr *dt);
 	void (*set_idt)(struct kvm_vcpu *vcpu, struct desc_ptr *dt);
 	void (*get_gdt)(struct kvm_vcpu *vcpu, struct desc_ptr *dt);
 	void (*set_gdt)(struct kvm_vcpu *vcpu, struct desc_ptr *dt);
 	void (*sync_dirty_debug_regs)(struct kvm_vcpu *vcpu);
-	void (*set_dr7)(struct kvm_vcpu *vcpu, unsigned long value);
+	void (*set_dr7)(struct kvm_vcpu *vcpu, x86_reg_t value);
 	void (*cache_reg)(struct kvm_vcpu *vcpu, enum kvm_reg reg);
-	unsigned long (*get_rflags)(struct kvm_vcpu *vcpu);
-	void (*set_rflags)(struct kvm_vcpu *vcpu, unsigned long rflags);
+	x86_reg_t (*get_rflags)(struct kvm_vcpu *vcpu);
+	void (*set_rflags)(struct kvm_vcpu *vcpu, x86_reg_t rflags);
 	bool (*get_if_flag)(struct kvm_vcpu *vcpu);
 
 	void (*flush_tlb_all)(struct kvm_vcpu *vcpu);
@@ -2022,7 +2022,7 @@ struct kvm_x86_init_ops {
 struct kvm_arch_async_pf {
 	u32 token;
 	gfn_t gfn;
-	unsigned long cr3;
+	x86_reg_t cr3;
 	bool direct_map;
 	u64 error_code;
 };
@@ -2128,7 +2128,7 @@ void kvm_mmu_invalidate_mmio_sptes(struct kvm *kvm, u64 gen);
 void kvm_mmu_change_mmu_pages(struct kvm *kvm, unsigned long kvm_nr_mmu_pages);
 void kvm_zap_gfn_range(struct kvm *kvm, gfn_t gfn_start, gfn_t gfn_end);
 
-int load_pdptrs(struct kvm_vcpu *vcpu, unsigned long cr3);
+int load_pdptrs(struct kvm_vcpu *vcpu, x86_reg_t cr3);
 
 int emulator_write_phys(struct kvm_vcpu *vcpu, gpa_t gpa,
 			  const void *val, int bytes);
@@ -2262,29 +2262,29 @@ void kvm_vcpu_deliver_sipi_vector(struct kvm_vcpu *vcpu, u8 vector);
 int kvm_task_switch(struct kvm_vcpu *vcpu, u16 tss_selector, int idt_index,
 		    int reason, bool has_error_code, u32 error_code);
 
-void kvm_post_set_cr0(struct kvm_vcpu *vcpu, unsigned long old_cr0, unsigned long cr0);
-void kvm_post_set_cr4(struct kvm_vcpu *vcpu, unsigned long old_cr4, unsigned long cr4);
-int kvm_set_cr0(struct kvm_vcpu *vcpu, unsigned long cr0);
-int kvm_set_cr3(struct kvm_vcpu *vcpu, unsigned long cr3);
-int kvm_set_cr4(struct kvm_vcpu *vcpu, unsigned long cr4);
-int kvm_set_cr8(struct kvm_vcpu *vcpu, unsigned long cr8);
-int kvm_set_dr(struct kvm_vcpu *vcpu, int dr, unsigned long val);
-unsigned long kvm_get_dr(struct kvm_vcpu *vcpu, int dr);
-unsigned long kvm_get_cr8(struct kvm_vcpu *vcpu);
-void kvm_lmsw(struct kvm_vcpu *vcpu, unsigned long msw);
+void kvm_post_set_cr0(struct kvm_vcpu *vcpu, x86_reg_t old_cr0, x86_reg_t cr0);
+void kvm_post_set_cr4(struct kvm_vcpu *vcpu, x86_reg_t old_cr4, x86_reg_t cr4);
+int kvm_set_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0);
+int kvm_set_cr3(struct kvm_vcpu *vcpu, x86_reg_t cr3);
+int kvm_set_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4);
+int kvm_set_cr8(struct kvm_vcpu *vcpu, x86_reg_t cr8);
+int kvm_set_dr(struct kvm_vcpu *vcpu, int dr, x86_reg_t val);
+x86_reg_t kvm_get_dr(struct kvm_vcpu *vcpu, int dr);
+x86_reg_t kvm_get_cr8(struct kvm_vcpu *vcpu);
+void kvm_lmsw(struct kvm_vcpu *vcpu, x86_reg_t msw);
 int __kvm_set_xcr(struct kvm_vcpu *vcpu, u32 index, u64 xcr);
 int kvm_emulate_xsetbv(struct kvm_vcpu *vcpu);
 
 int kvm_get_msr_common(struct kvm_vcpu *vcpu, struct msr_data *msr);
 int kvm_set_msr_common(struct kvm_vcpu *vcpu, struct msr_data *msr);
 
-unsigned long kvm_get_rflags(struct kvm_vcpu *vcpu);
-void kvm_set_rflags(struct kvm_vcpu *vcpu, unsigned long rflags);
+x86_reg_t kvm_get_rflags(struct kvm_vcpu *vcpu);
+void kvm_set_rflags(struct kvm_vcpu *vcpu, x86_reg_t rflags);
 int kvm_emulate_rdpmc(struct kvm_vcpu *vcpu);
 
 void kvm_queue_exception(struct kvm_vcpu *vcpu, unsigned nr);
 void kvm_queue_exception_e(struct kvm_vcpu *vcpu, unsigned nr, u32 error_code);
-void kvm_queue_exception_p(struct kvm_vcpu *vcpu, unsigned nr, unsigned long payload);
+void kvm_queue_exception_p(struct kvm_vcpu *vcpu, unsigned nr, x86_reg_t payload);
 void kvm_requeue_exception(struct kvm_vcpu *vcpu, unsigned int nr,
 			   bool has_error_code, u32 error_code);
 void kvm_inject_page_fault(struct kvm_vcpu *vcpu, struct x86_exception *fault,
@@ -2448,8 +2448,8 @@ u64 kvm_read_l1_tsc(struct kvm_vcpu *vcpu, u64 host_tsc);
 u64 kvm_calc_nested_tsc_offset(u64 l1_offset, u64 l2_offset, u64 l2_multiplier);
 u64 kvm_calc_nested_tsc_multiplier(u64 l1_multiplier, u64 l2_multiplier);
 
-unsigned long kvm_get_linear_rip(struct kvm_vcpu *vcpu);
-bool kvm_is_linear_rip(struct kvm_vcpu *vcpu, unsigned long linear_rip);
+gva_t kvm_get_linear_rip(struct kvm_vcpu *vcpu);
+bool kvm_is_linear_rip(struct kvm_vcpu *vcpu, gva_t linear_rip);
 
 void kvm_make_scan_ioapic_request(struct kvm *kvm);
 void kvm_make_scan_ioapic_request_mask(struct kvm *kvm,

@@ -138,9 +138,9 @@ EXPORT_SYMBOL(boot_cpu_data);
 SYM_PIC_ALIAS(boot_cpu_data);
 
 #if !defined(CONFIG_X86_PAE) || defined(CONFIG_X86_64)
-__visible unsigned long mmu_cr4_features __ro_after_init;
+__visible x86_reg_t mmu_cr4_features __ro_after_init;
 #else
-__visible unsigned long mmu_cr4_features __ro_after_init = X86_CR4_PAE;
+__visible x86_reg_t mmu_cr4_features __ro_after_init = X86_CR4_PAE;
 #endif
 
 #ifdef CONFIG_IMA

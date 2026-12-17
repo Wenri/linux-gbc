@@ -23,23 +23,23 @@ void __flush_tlb_all(void);
 #define TLB_FLUSH_ALL	-1UL
 #define TLB_GENERATION_INVALID	0
 
-void cr4_update_irqsoff(unsigned long set, unsigned long clear);
-unsigned long cr4_read_shadow(void);
+void cr4_update_irqsoff(x86_reg_t set, x86_reg_t clear);
+x86_reg_t cr4_read_shadow(void);
 
 /* Set in this cpu's CR4. */
-static inline void cr4_set_bits_irqsoff(unsigned long mask)
+static inline void cr4_set_bits_irqsoff(x86_reg_t mask)
 {
 	cr4_update_irqsoff(mask, 0);
 }
 
 /* Clear in this cpu's CR4. */
-static inline void cr4_clear_bits_irqsoff(unsigned long mask)
+static inline void cr4_clear_bits_irqsoff(x86_reg_t mask)
 {
 	cr4_update_irqsoff(0, mask);
 }
 
 /* Set in this cpu's CR4. */
-static inline void cr4_set_bits(unsigned long mask)
+static inline void cr4_set_bits(x86_reg_t mask)
 {
 	unsigned long flags;
 
@@ -49,7 +49,7 @@ static inline void cr4_set_bits(unsigned long mask)
 }
 
 /* Clear in this cpu's CR4. */
-static inline void cr4_clear_bits(unsigned long mask)
+static inline void cr4_clear_bits(x86_reg_t mask)
 {
 	unsigned long flags;
 
@@ -127,7 +127,7 @@ struct tlb_state {
 	 * Access to this CR4 shadow and to H/W CR4 is protected by
 	 * disabling interrupts when modifying either one.
 	 */
-	unsigned long cr4;
+	x86_reg_t cr4;
 
 	/*
 	 * This is a list of all contexts that might exist in the TLB.
@@ -181,7 +181,7 @@ static inline void cr4_init_shadow(void)
 	this_cpu_write(cpu_tlbstate.cr4, __read_cr4());
 }
 
-extern unsigned long mmu_cr4_features;
+extern x86_reg_t mmu_cr4_features;
 extern u32 *trampoline_cr4_features;
 
 /* How many pages can be invalidated with one INVLPGB. */
@@ -357,8 +357,8 @@ static inline void arch_tlbbatch_add_pending(struct arch_tlbflush_unmap_batch *b
 
 extern void arch_tlbbatch_flush(struct arch_tlbflush_unmap_batch *batch);
 
-static inline bool pte_flags_need_flush(unsigned long oldflags,
-					unsigned long newflags,
+static inline bool pte_flags_need_flush(x86_reg_t oldflags,
+					x86_reg_t newflags,
 					bool ignore_access)
 {
 	/*
@@ -376,7 +376,7 @@ static inline bool pte_flags_need_flush(unsigned long oldflags,
 			  _PAGE_PCD | _PAGE_PSE | _PAGE_GLOBAL | _PAGE_PAT |
 			  _PAGE_PAT_LARGE | _PAGE_PKEY_BIT0 | _PAGE_PKEY_BIT1 |
 			  _PAGE_PKEY_BIT2 | _PAGE_PKEY_BIT3 | _PAGE_NX;
-	unsigned long diff = oldflags ^ newflags;
+	x86_reg_t diff = oldflags ^ newflags;
 
 	BUILD_BUG_ON(flush_on_clear & software_flags);
 	BUILD_BUG_ON(flush_on_clear & flush_on_change);
@@ -482,7 +482,7 @@ static inline void cpu_tlbstate_update_lam(unsigned long lam, u64 untag_mask)
 #endif
 #endif /* !MODULE */
 
-static inline void __native_tlb_flush_global(unsigned long cr4)
+static inline void __native_tlb_flush_global(x86_reg_t cr4)
 {
 	native_write_cr4(cr4 ^ X86_CR4_PGE);
 	native_write_cr4(cr4);

@@ -2500,14 +2500,14 @@ prio_changed_rt(struct rq *rq, struct task_struct *p, u64 oldprio)
 #ifdef CONFIG_POSIX_TIMERS
 static void watchdog(struct rq *rq, struct task_struct *p)
 {
-	unsigned long soft, hard;
+	__kernel_ulong_t soft, hard;
 
 	/* max may change after cur was read, this will be fixed next tick */
 	soft = task_rlimit(p, RLIMIT_RTTIME);
 	hard = task_rlimit_max(p, RLIMIT_RTTIME);
 
 	if (soft != RLIM_INFINITY) {
-		unsigned long next;
+		__kernel_ulong_t next;
 
 		if (p->rt.watchdog_stamp != jiffies) {
 			p->rt.timeout++;

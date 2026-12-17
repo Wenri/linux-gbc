@@ -27,11 +27,11 @@ static int die_counter;
 
 static struct pt_regs exec_summary_regs;
 
-bool noinstr in_task_stack(unsigned long *stack, struct task_struct *task,
+bool noinstr in_task_stack(x86_reg_t *stack, struct task_struct *task,
 			   struct stack_info *info)
 {
-	unsigned long *begin = task_stack_page(task);
-	unsigned long *end   = task_stack_page(task) + THREAD_SIZE;
+	x86_reg_t *begin = task_stack_page(task);
+	x86_reg_t *end   = task_stack_page(task) + THREAD_SIZE;
 
 	if (stack < begin || stack >= end)
 		return false;
@@ -45,7 +45,7 @@ bool noinstr in_task_stack(unsigned long *stack, struct task_struct *task,
 }
 
 /* Called from get_stack_info_noinstr - so must be noinstr too */
-bool noinstr in_entry_stack(unsigned long *stack, struct stack_info *info)
+bool noinstr in_entry_stack(x86_reg_t *stack, struct stack_info *info)
 {
 	struct entry_stack *ss = cpu_entry_stack(smp_processor_id());
 
@@ -182,7 +182,7 @@ static void show_regs_if_on_stack(struct stack_info *info, struct pt_regs *regs,
  */
 __no_kmsan_checks
 static void __show_trace_log_lvl(struct task_struct *task, struct pt_regs *regs,
-				 unsigned long *stack, const char *log_lvl)
+				 x86_reg_t *stack, const char *log_lvl)
 {
 	struct unwind_state state;
 	struct stack_info stack_info = {0};
@@ -224,7 +224,7 @@ static void __show_trace_log_lvl(struct task_struct *task, struct pt_regs *regs,
 			 * See if the next page up is valid so that we can
 			 * generate some kind of backtrace if this happens.
 			 */
-			stack = (unsigned long *)PAGE_ALIGN((unsigned long)stack);
+			stack = (x86_reg_t *)PAGE_ALIGN((unsigned long)stack);
 			if (get_stack_info(stack, task, &stack_info, &visit_mask))
 				break;
 		}
@@ -250,7 +250,7 @@ static void __show_trace_log_lvl(struct task_struct *task, struct pt_regs *regs,
 			unsigned long real_addr;
 			int reliable = 0;
 			unsigned long addr = READ_ONCE_NOCHECK(*stack);
-			unsigned long *ret_addr_p =
+			x86_reg_t *ret_addr_p =
 				unwind_get_return_address_ptr(&state);
 
 			if (!__kernel_text_address(addr))
@@ -304,7 +304,7 @@ next:
 }
 
 static void show_trace_log_lvl(struct task_struct *task, struct pt_regs *regs,
-			       unsigned long *stack, const char *log_lvl)
+			       x86_reg_t *stack, const char *log_lvl)
 {
 	/*
 	 * Disable KASAN to avoid false positives during walking another

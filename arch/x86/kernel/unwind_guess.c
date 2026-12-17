@@ -19,7 +19,7 @@ unsigned long unwind_get_return_address(struct unwind_state *state)
 }
 EXPORT_SYMBOL_GPL(unwind_get_return_address);
 
-unsigned long *unwind_get_return_address_ptr(struct unwind_state *state)
+x86_reg_t *unwind_get_return_address_ptr(struct unwind_state *state)
 {
 	return NULL;
 }
@@ -49,7 +49,7 @@ bool unwind_next_frame(struct unwind_state *state)
 EXPORT_SYMBOL_GPL(unwind_next_frame);
 
 void __unwind_start(struct unwind_state *state, struct task_struct *task,
-		    struct pt_regs *regs, unsigned long *first_frame)
+		    struct pt_regs *regs, x86_reg_t *first_frame)
 {
 	memset(state, 0, sizeof(*state));
 

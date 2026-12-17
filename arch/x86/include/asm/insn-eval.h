@@ -22,7 +22,7 @@ bool insn_has_rep_prefix(struct insn *insn);
 void __user *insn_get_addr_ref(struct insn *insn, struct pt_regs *regs);
 int insn_get_modrm_rm_off(struct insn *insn, struct pt_regs *regs);
 int insn_get_modrm_reg_off(struct insn *insn, struct pt_regs *regs);
-unsigned long *insn_get_modrm_reg_ptr(struct insn *insn, struct pt_regs *regs);
+x86_reg_t *insn_get_modrm_reg_ptr(struct insn *insn, struct pt_regs *regs);
 unsigned long insn_get_seg_base(struct pt_regs *regs, int seg_reg_idx);
 int insn_get_code_seg_params(struct pt_regs *regs);
 int insn_get_effective_ip(struct pt_regs *regs, unsigned long *ip);
@@ -63,7 +63,7 @@ bool insn_is_nop(struct insn *insn);
  * DH, BH).  Use narrow stores for the sub-word cases so the access
  * width matches @bytes and the adjacent bytes are left alone.
  */
-static inline void insn_assign_reg(unsigned long *reg, u64 val, int bytes)
+static inline void insn_assign_reg(x86_reg_t *reg, u64 val, int bytes)
 {
 	switch (bytes) {
 	case 1:

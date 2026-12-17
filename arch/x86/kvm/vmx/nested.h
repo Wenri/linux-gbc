@@ -28,12 +28,12 @@ enum nvmx_vmentry_status nested_vmx_enter_non_root_mode(struct kvm_vcpu *vcpu,
 						     bool from_vmentry);
 bool nested_vmx_reflect_vmexit(struct kvm_vcpu *vcpu);
 void __nested_vmx_vmexit(struct kvm_vcpu *vcpu, u32 vm_exit_reason,
-			 u32 exit_intr_info, unsigned long exit_qualification,
+			 u32 exit_intr_info, x86_reg_t exit_qualification,
 			 u32 exit_insn_len);
 
 static inline void nested_vmx_vmexit(struct kvm_vcpu *vcpu, u32 vm_exit_reason,
 				     u32 exit_intr_info,
-				     unsigned long exit_qualification)
+				     x86_reg_t exit_qualification)
 {
 	u32 exit_insn_len;
 
@@ -50,7 +50,7 @@ static inline void nested_vmx_vmexit(struct kvm_vcpu *vcpu, u32 vm_exit_reason,
 void nested_sync_vmcs12_to_shadow(struct kvm_vcpu *vcpu);
 int vmx_set_vmx_msr(struct kvm_vcpu *vcpu, u32 msr_index, u64 data);
 int vmx_get_vmx_msr(struct nested_vmx_msrs *msrs, u32 msr_index, u64 *pdata);
-int get_vmx_mem_address(struct kvm_vcpu *vcpu, unsigned long exit_qualification,
+int get_vmx_mem_address(struct kvm_vcpu *vcpu, x86_reg_t exit_qualification,
 			u32 vmx_instruction_info, bool wr, int len, gva_t *ret);
 bool nested_vmx_check_io_bitmaps(struct kvm_vcpu *vcpu, unsigned int port,
 				 int size);
@@ -92,7 +92,7 @@ static inline u16 nested_get_vpid02(struct kvm_vcpu *vcpu)
 	return vmx->nested.vpid02 ? vmx->nested.vpid02 : vmx->vpid;
 }
 
-static inline unsigned long nested_ept_get_eptp(struct kvm_vcpu *vcpu)
+static inline x86_reg_t nested_ept_get_eptp(struct kvm_vcpu *vcpu)
 {
 	/* return the page table to be shadowed - in our case, EPT12 */
 	return get_vmcs12(vcpu)->ept_pointer;
@@ -109,12 +109,12 @@ static inline bool nested_ept_ad_enabled(struct kvm_vcpu *vcpu)
  * by the L1 hypervisor (cr0_read_shadow).  KVM must emulate CPU behavior as
  * the value+mask loaded into vmcs02 may not match the vmcs12 fields.
  */
-static inline unsigned long nested_read_cr0(struct vmcs12 *fields)
+static inline x86_reg_t nested_read_cr0(struct vmcs12 *fields)
 {
 	return (fields->guest_cr0 & ~fields->cr0_guest_host_mask) |
 		(fields->cr0_read_shadow & fields->cr0_guest_host_mask);
 }
-static inline unsigned long nested_read_cr4(struct vmcs12 *fields)
+static inline x86_reg_t nested_read_cr4(struct vmcs12 *fields)
 {
 	return (fields->guest_cr4 & ~fields->cr4_guest_host_mask) |
 		(fields->cr4_read_shadow & fields->cr4_guest_host_mask);
@@ -278,7 +278,7 @@ static inline bool fixed_bits_valid(u64 val, u64 fixed0, u64 fixed1)
 	return ((val & fixed1) | fixed0) == val;
 }
 
-static inline bool nested_guest_cr0_valid(struct kvm_vcpu *vcpu, unsigned long val)
+static inline bool nested_guest_cr0_valid(struct kvm_vcpu *vcpu, x86_reg_t val)
 {
 	u64 fixed0 = to_vmx(vcpu)->nested.msrs.cr0_fixed0;
 	u64 fixed1 = to_vmx(vcpu)->nested.msrs.cr0_fixed1;
@@ -292,7 +292,7 @@ static inline bool nested_guest_cr0_valid(struct kvm_vcpu *vcpu, unsigned long v
 	return fixed_bits_valid(val, fixed0, fixed1);
 }
 
-static inline bool nested_host_cr0_valid(struct kvm_vcpu *vcpu, unsigned long val)
+static inline bool nested_host_cr0_valid(struct kvm_vcpu *vcpu, x86_reg_t val)
 {
 	u64 fixed0 = to_vmx(vcpu)->nested.msrs.cr0_fixed0;
 	u64 fixed1 = to_vmx(vcpu)->nested.msrs.cr0_fixed1;
@@ -300,7 +300,7 @@ static inline bool nested_host_cr0_valid(struct kvm_vcpu *vcpu, unsigned long va
 	return fixed_bits_valid(val, fixed0, fixed1);
 }
 
-static inline bool nested_cr4_valid(struct kvm_vcpu *vcpu, unsigned long val)
+static inline bool nested_cr4_valid(struct kvm_vcpu *vcpu, x86_reg_t val)
 {
 	u64 fixed0 = to_vmx(vcpu)->nested.msrs.cr4_fixed0;
 	u64 fixed1 = to_vmx(vcpu)->nested.msrs.cr4_fixed1;

@@ -84,8 +84,8 @@ void kvm_mmu_set_me_spte_mask(u64 me_value, u64 me_mask);
 void kvm_mmu_set_ept_masks(bool has_ad_bits, bool has_exec_only);
 
 void kvm_init_mmu(struct kvm_vcpu *vcpu);
-void kvm_init_shadow_npt_mmu(struct kvm_vcpu *vcpu, unsigned long cr0,
-			     unsigned long cr4, u64 efer, gpa_t nested_cr3);
+void kvm_init_shadow_npt_mmu(struct kvm_vcpu *vcpu, x86_reg_t cr0,
+			     x86_reg_t cr4, u64 efer, gpa_t nested_cr3);
 void kvm_init_shadow_ept_mmu(struct kvm_vcpu *vcpu, bool execonly,
 			     int huge_page_level, bool accessed_dirty,
 			     gpa_t new_eptp);
@@ -137,7 +137,7 @@ static inline unsigned long kvm_get_active_pcid(struct kvm_vcpu *vcpu)
 	return kvm_get_pcid(vcpu, kvm_read_cr3(vcpu));
 }
 
-static inline unsigned long kvm_get_active_cr3_lam_bits(struct kvm_vcpu *vcpu)
+static inline x86_reg_t kvm_get_active_cr3_lam_bits(struct kvm_vcpu *vcpu)
 {
 	if (!guest_cpu_cap_has(vcpu, X86_FEATURE_LAM))
 		return 0;
@@ -198,7 +198,7 @@ static inline u8 permission_fault(struct kvm_vcpu *vcpu, struct kvm_mmu *mmu,
 		pfec &= (PFERR_PRESENT_MASK | PFERR_WRITE_MASK |
 			 PFERR_USER_MASK | PFERR_FETCH_MASK);
 
-	unsigned long rflags = kvm_x86_call(get_rflags)(vcpu);
+	x86_reg_t rflags = kvm_x86_call(get_rflags)(vcpu);
 
 	/*
 	 * For explicit supervisor accesses, SMAP is disabled if EFLAGS.AC = 1.

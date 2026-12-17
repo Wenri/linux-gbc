@@ -77,7 +77,7 @@ static inline phys_addr_t get_cpu_gdt_paddr(unsigned int cpu)
 	return per_cpu_ptr_to_phys(get_cpu_gdt_rw(cpu));
 }
 
-static inline void pack_gate(gate_desc *gate, unsigned type, unsigned long func,
+static inline void pack_gate(gate_desc *gate, unsigned type, x86_reg_t func,
 			     unsigned dpl, unsigned ist, unsigned seg)
 {
 	gate->offset_low	= (u16) func;
@@ -158,7 +158,7 @@ native_write_gdt_entry(struct desc_struct *gdt, int entry, const void *desc, int
 	memcpy(&gdt[entry], desc, size);
 }
 
-static inline void set_tssldt_descriptor(void *d, unsigned long addr,
+static inline void set_tssldt_descriptor(void *d, x86_reg_t addr,
 					 unsigned type, unsigned size)
 {
 	struct ldttss_desc *desc = d;
@@ -417,7 +417,7 @@ static inline void init_idt_data(struct idt_data *data, unsigned int n,
 
 static inline void idt_init_desc(gate_desc *gate, const struct idt_data *d)
 {
-	unsigned long addr = (unsigned long) d->addr;
+	x86_reg_t addr = (unsigned long) d->addr;
 
 	gate->offset_low	= (u16) addr;
 	gate->segment		= (u16) d->segment;

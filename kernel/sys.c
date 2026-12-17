@@ -1714,11 +1714,11 @@ static void rlim64_to_rlim(const struct rlimit64 *rlim64, struct rlimit *rlim)
 	if (rlim64_is_infinity(rlim64->rlim_cur))
 		rlim->rlim_cur = RLIM_INFINITY;
 	else
-		rlim->rlim_cur = (unsigned long)rlim64->rlim_cur;
+		rlim->rlim_cur = (__kernel_ulong_t)rlim64->rlim_cur;
 	if (rlim64_is_infinity(rlim64->rlim_max))
 		rlim->rlim_max = RLIM_INFINITY;
 	else
-		rlim->rlim_max = (unsigned long)rlim64->rlim_max;
+		rlim->rlim_max = (__kernel_ulong_t)rlim64->rlim_max;
 }
 
 /* rcu lock must be held */
@@ -2078,7 +2078,7 @@ out:
 static int prctl_set_mm_map(int opt, const void __user *addr, unsigned long data_size)
 {
 	struct prctl_mm_map prctl_map = { .exe_fd = (u32)-1, };
-	unsigned long user_auxv[AT_VECTOR_SIZE];
+	__kernel_ulong_t user_auxv[AT_VECTOR_SIZE];
 	struct mm_struct *mm = current->mm;
 	int error;
 
@@ -2192,7 +2192,7 @@ static int prctl_set_auxv(struct mm_struct *mm, unsigned long addr,
 	 * up to the caller to provide sane values here, otherwise userspace
 	 * tools which use this vector might be unhappy.
 	 */
-	unsigned long user_auxv[AT_VECTOR_SIZE] = {};
+	__kernel_ulong_t user_auxv[AT_VECTOR_SIZE] = {};
 
 	if (len > sizeof(user_auxv))
 		return -EINVAL;

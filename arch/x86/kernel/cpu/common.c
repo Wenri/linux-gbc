@@ -432,8 +432,8 @@ static __always_inline void setup_lass(struct cpuinfo_x86 *c)
 }
 
 /* These bits should not change their value after CPU init is finished. */
-static const unsigned long cr4_pinned_mask = X86_CR4_SMEP | X86_CR4_SMAP | X86_CR4_UMIP |
-					     X86_CR4_FSGSBASE | X86_CR4_CET;
+static const x86_reg_t cr4_pinned_mask = X86_CR4_SMEP | X86_CR4_SMAP | X86_CR4_UMIP |
+					 X86_CR4_FSGSBASE | X86_CR4_CET;
 
 /*
  * The CR pinning protects against ROP on the 'mov %reg, %CRn' instruction(s).
@@ -448,9 +448,9 @@ static const unsigned long cr4_pinned_mask = X86_CR4_SMEP | X86_CR4_SMAP | X86_C
  * restrictions. Which is a much bigger ask than 'simple' ROP.
  */
 static DEFINE_STATIC_KEY_FALSE_RO(cr_pinning);
-static unsigned long cr4_pinned_bits __ro_after_init;
+static x86_reg_t cr4_pinned_bits __ro_after_init;
 
-void native_write_cr0(unsigned long val)
+void native_write_cr0(x86_reg_t val)
 {
 	unsigned long bits_missing = 0;
 
@@ -469,9 +469,9 @@ set_register:
 }
 EXPORT_SYMBOL(native_write_cr0);
 
-void __no_profile native_write_cr4(unsigned long val)
+void __no_profile native_write_cr4(x86_reg_t val)
 {
-	unsigned long bits_changed = 0;
+	x86_reg_t bits_changed = 0;
 
 set_register:
 	asm volatile("mov %0,%%cr4": "+r" (val) : : "memory");
@@ -491,9 +491,9 @@ set_register:
 EXPORT_SYMBOL_GPL(native_write_cr4);
 #endif
 
-void cr4_update_irqsoff(unsigned long set, unsigned long clear)
+void cr4_update_irqsoff(x86_reg_t set, x86_reg_t clear)
 {
-	unsigned long newval, cr4 = this_cpu_read(cpu_tlbstate.cr4);
+	x86_reg_t newval, cr4 = this_cpu_read(cpu_tlbstate.cr4);
 
 	lockdep_assert_irqs_disabled();
 
@@ -506,7 +506,7 @@ void cr4_update_irqsoff(unsigned long set, unsigned long clear)
 EXPORT_SYMBOL_FOR_KVM(cr4_update_irqsoff);
 
 /* Read the CR4 shadow. */
-unsigned long cr4_read_shadow(void)
+x86_reg_t cr4_read_shadow(void)
 {
 	return this_cpu_read(cpu_tlbstate.cr4);
 }
@@ -514,7 +514,7 @@ EXPORT_SYMBOL_FOR_KVM(cr4_read_shadow);
 
 void cr4_init(void)
 {
-	unsigned long cr4 = __read_cr4();
+	x86_reg_t cr4 = __read_cr4();
 
 	if (boot_cpu_has(X86_FEATURE_PCID))
 		cr4 |= X86_CR4_PCIDE;

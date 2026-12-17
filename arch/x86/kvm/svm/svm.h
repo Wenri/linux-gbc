@@ -31,12 +31,12 @@
  * often restricts the address to the natural width, hence 'unsigned long'
  * instead of 'hpa_t'.
  */
-static inline unsigned long __sme_page_pa(struct page *page)
+static inline x86_reg_t __sme_page_pa(struct page *page)
 {
 	return __sme_set(page_to_pfn(page) << PAGE_SHIFT);
 }
 
-static inline struct page *__sme_pa_to_page(unsigned long pa)
+static inline struct page *__sme_pa_to_page(x86_reg_t pa)
 {
 	return pfn_to_page(__sme_clr(pa) >> PAGE_SHIFT);
 }
@@ -135,7 +135,7 @@ struct kvm_vcpu;
 
 struct kvm_vmcb_info {
 	struct vmcb *ptr;
-	unsigned long pa;
+	x86_reg_t pa;
 	int cpu;
 	uint64_t asid_generation;
 };
@@ -275,7 +275,7 @@ struct vcpu_svm {
 
 	void *msrpm;
 
-	ulong nmi_iret_rip;
+	x86_reg_t nmi_iret_rip;
 
 	struct svm_nested_state nested;
 
@@ -301,9 +301,9 @@ struct vcpu_svm {
 
 	bool nmi_l1_to_l2;
 
-	unsigned long soft_int_csbase;
-	unsigned long soft_int_old_rip;
-	unsigned long soft_int_next_rip;
+	x86_reg_t soft_int_csbase;
+	x86_reg_t soft_int_old_rip;
+	x86_reg_t soft_int_next_rip;
 	bool soft_int_injected;
 
 	u32 ldr_reg;
@@ -349,7 +349,7 @@ struct svm_cpu_data {
 	bool bp_spec_reduce_set;
 
 	struct vmcb *save_area;
-	unsigned long save_area_pa;
+	x86_reg_t save_area_pa;
 
 	/* index = sev_asid, value = vmcb pointer */
 	struct vmcb **sev_vmcbs;
@@ -727,8 +727,8 @@ void svm_enable_lbrv(struct kvm_vcpu *vcpu);
 void svm_update_lbrv(struct kvm_vcpu *vcpu);
 
 int svm_set_efer(struct kvm_vcpu *vcpu, u64 efer);
-void svm_set_cr0(struct kvm_vcpu *vcpu, unsigned long cr0);
-void svm_set_cr4(struct kvm_vcpu *vcpu, unsigned long cr4);
+void svm_set_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0);
+void svm_set_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4);
 void disable_nmi_singlestep(struct vcpu_svm *svm);
 bool svm_smi_blocked(struct kvm_vcpu *vcpu);
 bool svm_nmi_blocked(struct kvm_vcpu *vcpu);

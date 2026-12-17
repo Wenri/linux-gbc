@@ -1015,7 +1015,7 @@ static inline int pmd_none(pmd_t pmd)
 {
 	/* Only check low word on 32-bit platforms, since it might be
 	   out of sync with upper half. */
-	unsigned long val = native_pmd_val(pmd);
+	x86_reg_t val = native_pmd_val(pmd);
 	return (val & ~_PAGE_KNL_ERRATUM_MASK) == 0;
 }
 
@@ -1099,7 +1099,7 @@ static inline pud_t *p4d_pgtable(p4d_t p4d)
 
 static inline int p4d_bad(p4d_t p4d)
 {
-	unsigned long ignore_flags = _KERNPG_TABLE | _PAGE_USER;
+	x86_reg_t ignore_flags = _KERNPG_TABLE | _PAGE_USER;
 
 	if (IS_ENABLED(CONFIG_MITIGATION_PAGE_TABLE_ISOLATION))
 		ignore_flags |= _PAGE_NX;
@@ -1123,7 +1123,7 @@ static inline int pgd_present(pgd_t pgd)
 
 static inline unsigned long pgd_page_vaddr(pgd_t pgd)
 {
-	return (unsigned long)__va((unsigned long)pgd_val(pgd) & PTE_PFN_MASK);
+	return (unsigned long)__va((x86_reg_t)pgd_val(pgd) & PTE_PFN_MASK);
 }
 
 /*
@@ -1142,7 +1142,7 @@ static inline p4d_t *p4d_offset(pgd_t *pgd, unsigned long address)
 
 static inline int pgd_bad(pgd_t pgd)
 {
-	unsigned long ignore_flags = _PAGE_USER;
+	x86_reg_t ignore_flags = _PAGE_USER;
 
 	if (!pgtable_l5_enabled())
 		return 0;
@@ -1483,11 +1483,11 @@ static inline int page_level_shift(enum pg_level level)
 {
 	return (PAGE_SHIFT - PTE_SHIFT) + level * PTE_SHIFT;
 }
-static inline unsigned long page_level_size(enum pg_level level)
+static inline x86_reg_t page_level_size(enum pg_level level)
 {
 	return 1UL << page_level_shift(level);
 }
-static inline unsigned long page_level_mask(enum pg_level level)
+static inline x86_reg_t page_level_mask(enum pg_level level)
 {
 	return ~(page_level_size(level) - 1);
 }
@@ -1594,7 +1594,7 @@ static inline pmd_t pmd_swp_clear_uffd(pmd_t pmd)
 }
 #endif /* CONFIG_HAVE_ARCH_USERFAULTFD_WP */
 
-static inline u16 pte_flags_pkey(unsigned long pte_flags)
+static inline u16 pte_flags_pkey(x86_reg_t pte_flags)
 {
 #ifdef CONFIG_X86_INTEL_MEMORY_PROTECTION_KEYS
 	/* ifdef to avoid doing 59-bit shift on 32-bit values */
@@ -1621,9 +1621,9 @@ static inline bool __pkru_allows_pkey(u16 pkey, bool write)
  * _PAGE_PRESENT, _PAGE_USER, and _PAGE_RW in here which are the
  * same value on all 3 types.
  */
-static inline bool __pte_access_permitted(unsigned long pteval, bool write)
+static inline bool __pte_access_permitted(x86_reg_t pteval, bool write)
 {
-	unsigned long need_pte_bits = _PAGE_PRESENT|_PAGE_USER;
+	x86_reg_t need_pte_bits = _PAGE_PRESENT|_PAGE_USER;
 
 	/*
 	 * Write=0,Dirty=1 PTEs are shadow stack, which the kernel

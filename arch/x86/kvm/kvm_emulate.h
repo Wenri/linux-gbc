@@ -26,7 +26,7 @@ struct x86_exception {
 	bool nested_page_fault;
 	u64 address; /* cr2 or nested page fault gpa */
 	u8 async_page_fault;
-	unsigned long exit_qualification;
+	x86_reg_t exit_qualification;
 };
 
 /*
@@ -109,14 +109,14 @@ struct x86_emulate_ops {
 	 *
 	 * @reg: gpr number.
 	 */
-	ulong (*read_gpr)(struct x86_emulate_ctxt *ctxt, unsigned reg);
+	x86_reg_t (*read_gpr)(struct x86_emulate_ctxt *ctxt, unsigned reg);
 	/*
 	 * write_gpr: write a general purpose register (rax - r15)
 	 *
 	 * @reg: gpr number.
 	 * @val: value to write.
 	 */
-	void (*write_gpr)(struct x86_emulate_ctxt *ctxt, unsigned reg, ulong val);
+	void (*write_gpr)(struct x86_emulate_ctxt *ctxt, unsigned reg, x86_reg_t val);
 	/*
 	 * read_std: Read bytes of standard (non-emulated/special) memory.
 	 *           Used for descriptor reading.
@@ -126,7 +126,7 @@ struct x86_emulate_ops {
 	 *  @system:[IN ] Whether the access is forced to be at CPL0.
 	 */
 	int (*read_std)(struct x86_emulate_ctxt *ctxt,
-			unsigned long addr, void *val,
+			gva_t addr, void *val,
 			unsigned int bytes,
 			struct x86_exception *fault, bool system);
 
@@ -139,7 +139,7 @@ struct x86_emulate_ops {
 	 *  @system:[IN ] Whether the access is forced to be at CPL0.
 	 */
 	int (*write_std)(struct x86_emulate_ctxt *ctxt,
-			 unsigned long addr, void *val, unsigned int bytes,
+			 gva_t addr, void *val, unsigned int bytes,
 			 struct x86_exception *fault, bool system);
 	/*
 	 * fetch: Read bytes of standard (non-emulated/special) memory.
@@ -149,7 +149,7 @@ struct x86_emulate_ops {
 	 *  @bytes: [IN ] Number of bytes to read from memory.
 	 */
 	int (*fetch)(struct x86_emulate_ctxt *ctxt,
-		     unsigned long addr, void *val, unsigned int bytes,
+		     gva_t addr, void *val, unsigned int bytes,
 		     struct x86_exception *fault);
 
 	/*
@@ -159,7 +159,7 @@ struct x86_emulate_ops {
 	 *  @bytes: [IN ] Number of bytes to read from memory.
 	 */
 	int (*read_emulated)(struct x86_emulate_ctxt *ctxt,
-			     unsigned long addr, void *val, unsigned int bytes,
+			     gva_t addr, void *val, unsigned int bytes,
 			     struct x86_exception *fault);
 
 	/*
@@ -170,7 +170,7 @@ struct x86_emulate_ops {
 	 *  @bytes: [IN ] Number of bytes to write to memory.
 	 */
 	int (*write_emulated)(struct x86_emulate_ctxt *ctxt,
-			      unsigned long addr, const void *val,
+			      gva_t addr, const void *val,
 			      unsigned int bytes,
 			      struct x86_exception *fault);
 
@@ -183,12 +183,12 @@ struct x86_emulate_ops {
 	 *  @bytes: [IN ] Number of bytes to access using CMPXCHG.
 	 */
 	int (*cmpxchg_emulated)(struct x86_emulate_ctxt *ctxt,
-				unsigned long addr,
+				gva_t addr,
 				const void *old,
 				const void *new,
 				unsigned int bytes,
 				struct x86_exception *fault);
-	void (*invlpg)(struct x86_emulate_ctxt *ctxt, ulong addr);
+	void (*invlpg)(struct x86_emulate_ctxt *ctxt, gva_t addr);
 
 	int (*pio_in_emulated)(struct x86_emulate_ctxt *ctxt,
 			       int size, unsigned short port, void *val,
@@ -202,17 +202,17 @@ struct x86_emulate_ops {
 			    struct desc_struct *desc, u32 *base3, int seg);
 	void (*set_segment)(struct x86_emulate_ctxt *ctxt, u16 selector,
 			    struct desc_struct *desc, u32 base3, int seg);
-	unsigned long (*get_cached_segment_base)(struct x86_emulate_ctxt *ctxt,
+	gva_t (*get_cached_segment_base)(struct x86_emulate_ctxt *ctxt,
 						 int seg);
 	void (*get_gdt)(struct x86_emulate_ctxt *ctxt, struct desc_ptr *dt);
 	void (*get_idt)(struct x86_emulate_ctxt *ctxt, struct desc_ptr *dt);
 	void (*set_gdt)(struct x86_emulate_ctxt *ctxt, struct desc_ptr *dt);
 	void (*set_idt)(struct x86_emulate_ctxt *ctxt, struct desc_ptr *dt);
-	ulong (*get_cr)(struct x86_emulate_ctxt *ctxt, int cr);
-	int (*set_cr)(struct x86_emulate_ctxt *ctxt, int cr, ulong val);
+	x86_reg_t (*get_cr)(struct x86_emulate_ctxt *ctxt, int cr);
+	int (*set_cr)(struct x86_emulate_ctxt *ctxt, int cr, x86_reg_t val);
 	int (*cpl)(struct x86_emulate_ctxt *ctxt);
-	ulong (*get_dr)(struct x86_emulate_ctxt *ctxt, int dr);
-	int (*set_dr)(struct x86_emulate_ctxt *ctxt, int dr, ulong value);
+	x86_reg_t (*get_dr)(struct x86_emulate_ctxt *ctxt, int dr);
+	int (*set_dr)(struct x86_emulate_ctxt *ctxt, int dr, x86_reg_t value);
 	int (*set_msr_with_filter)(struct x86_emulate_ctxt *ctxt, u32 msr_index, u64 data);
 	int (*get_msr_with_filter)(struct x86_emulate_ctxt *ctxt, u32 msr_index, u64 *pdata);
 	int (*get_msr)(struct x86_emulate_ctxt *ctxt, u32 msr_index, u64 *pdata);
@@ -253,20 +253,20 @@ struct operand {
 	unsigned int bytes;
 	unsigned int count;
 	union {
-		unsigned long orig_val;
+		x86_reg_t orig_val;
 		u64 orig_val64;
 	};
 	union {
-		unsigned long *reg;
+		x86_reg_t *reg;
 		struct segmented_address {
-			ulong ea;
+			gva_t ea;
 			unsigned seg;
 		} mem;
 		unsigned xmm;
 		unsigned mm;
 	} addr;
 	union {
-		unsigned long val;
+		x86_reg_t val;
 		u64 val64;
 		char valptr[sizeof(avx256_t)];
 		sse128_t vec_val;
@@ -332,8 +332,8 @@ struct x86_emulate_ctxt {
 	const struct x86_emulate_ops *ops;
 
 	/* Register state before/after emulation. */
-	unsigned long eflags;
-	unsigned long eip; /* eip before instruction emulation */
+	x86_reg_t eflags;
+	gva_t eip; /* eip before instruction emulation */
 	/* Emulated execution mode, represented by an X86EMUL_MODE value. */
 	enum x86emul_mode mode;
 
@@ -384,14 +384,14 @@ struct x86_emulate_ctxt {
 	u8 modrm_seg;
 	u8 seg_override;
 	u64 d;
-	unsigned long _eip;
+	gva_t _eip;
 
 	/* Here begins the usercopy section. */
 	struct operand src;
 	struct operand src2;
 	struct operand dst;
 	struct operand memop;
-	unsigned long _regs[NR_EMULATOR_GPRS];
+	x86_reg_t _regs[NR_EMULATOR_GPRS];
 	struct operand *memopp;
 	struct fetch_cache fetch;
 	struct read_cache io_read;
@@ -541,7 +541,7 @@ void emulator_invalidate_register_cache(struct x86_emulate_ctxt *ctxt);
 void emulator_writeback_register_cache(struct x86_emulate_ctxt *ctxt);
 bool emulator_can_use_gpa(struct x86_emulate_ctxt *ctxt);
 
-static inline ulong reg_read(struct x86_emulate_ctxt *ctxt, unsigned nr)
+static inline x86_reg_t reg_read(struct x86_emulate_ctxt *ctxt, unsigned nr)
 {
 	if (KVM_EMULATOR_BUG_ON(nr >= NR_EMULATOR_GPRS, ctxt))
 		nr &= NR_EMULATOR_GPRS - 1;
@@ -553,7 +553,7 @@ static inline ulong reg_read(struct x86_emulate_ctxt *ctxt, unsigned nr)
 	return ctxt->_regs[nr];
 }
 
-static inline ulong *reg_write(struct x86_emulate_ctxt *ctxt, unsigned nr)
+static inline x86_reg_t *reg_write(struct x86_emulate_ctxt *ctxt, unsigned nr)
 {
 	if (KVM_EMULATOR_BUG_ON(nr >= NR_EMULATOR_GPRS, ctxt))
 		nr &= NR_EMULATOR_GPRS - 1;
@@ -566,7 +566,7 @@ static inline ulong *reg_write(struct x86_emulate_ctxt *ctxt, unsigned nr)
 	return &ctxt->_regs[nr];
 }
 
-static inline ulong *reg_rmw(struct x86_emulate_ctxt *ctxt, unsigned nr)
+static inline x86_reg_t *reg_rmw(struct x86_emulate_ctxt *ctxt, unsigned nr)
 {
 	reg_read(ctxt, nr);
 	return reg_write(ctxt, nr);

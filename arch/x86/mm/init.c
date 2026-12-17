@@ -213,7 +213,7 @@ static int page_size_mask;
  * enable and PPro Global page enable), so that any CPU's that boot
  * up after us can get the correct flags. Invoked on the boot CPU.
  */
-static inline void cr4_set_bits_and_update_boot(unsigned long mask)
+static inline void cr4_set_bits_and_update_boot(x86_reg_t mask)
 {
 	mmu_cr4_features |= mask;
 	if (trampoline_cr4_features)

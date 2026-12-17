@@ -1627,7 +1627,7 @@ static inline int is_vmalloc_or_module_addr(const void *x)
 static inline int folio_entire_mapcount(const struct folio *folio)
 {
 	VM_BUG_ON_FOLIO(!folio_test_large(folio), folio);
-	if (!IS_ENABLED(CONFIG_64BIT) && unlikely(folio_large_order(folio) == 1))
+	if (BITS_PER_LONG == 32 && unlikely(folio_large_order(folio) == 1))
 		return 0;
 	return atomic_read(&folio->_entire_mapcount) + 1;
 }
@@ -2389,7 +2389,7 @@ static inline pud_t folio_mk_pud(const struct folio *folio, pgprot_t pgprot)
 
 static inline bool folio_has_pincount(const struct folio *folio)
 {
-	if (IS_ENABLED(CONFIG_64BIT))
+	if (BITS_PER_LONG == 64)
 		return folio_test_large(folio);
 	return folio_order(folio) > 1;
 }
@@ -2565,7 +2565,7 @@ static inline unsigned long folio_nr_pages(const struct folio *folio)
  * currently expect (see CONFIG_HAVE_GIGANTIC_FOLIOS): with hugetlb, we expect
  * no folios larger than 16 GiB on 64bit and 1 GiB on 32bit.
  */
-#define MAX_FOLIO_ORDER		get_order(IS_ENABLED(CONFIG_64BIT) ? SZ_16G : SZ_1G)
+#define MAX_FOLIO_ORDER		get_order(BITS_PER_LONG == 64 ? SZ_16G : SZ_1G)
 #else
 /*
  * Without hugetlb, gigantic folios that are bigger than a single PUD are
@@ -3892,7 +3892,7 @@ extern void exit_mmap(struct mm_struct *);
 bool mmap_read_lock_maybe_expand(struct mm_struct *mm, struct vm_area_struct *vma,
 				 unsigned long addr, bool write);
 
-static inline int check_data_rlimit(unsigned long rlim,
+static inline int check_data_rlimit(__kernel_ulong_t rlim,
 				    unsigned long new,
 				    unsigned long start,
 				    unsigned long end_data,
@@ -3965,7 +3965,7 @@ static inline void mm_populate(unsigned long addr, unsigned long len) {}
 #endif
 
 /* This takes the mm semaphore itself */
-extern int __must_check vm_brk_flags(unsigned long, unsigned long, unsigned long);
+extern int __must_check vm_brk_flags(unsigned long, unsigned long, vm_flags_t);
 extern int vm_munmap(unsigned long, size_t);
 extern unsigned long __must_check vm_mmap(struct file *, unsigned long,
         unsigned long, unsigned long,

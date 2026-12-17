@@ -81,7 +81,7 @@ static void warn_bad_vsyscall(const char *level, struct pt_regs *regs,
 			   regs->sp, regs->ax, regs->si, regs->di);
 }
 
-static int addr_to_vsyscall_nr(unsigned long addr)
+static int addr_to_vsyscall_nr(x86_reg_t addr)
 {
 	int nr;
 
@@ -112,12 +112,12 @@ static bool write_ok_or_segv(unsigned long ptr, size_t size)
 }
 
 bool emulate_vsyscall(unsigned long error_code,
-		      struct pt_regs *regs, unsigned long address)
+		      struct pt_regs *regs, x86_reg_t address)
 {
-	unsigned long caller;
+	x86_reg_t caller;
 	int vsyscall_nr, syscall_nr, tmp;
-	long ret;
-	unsigned long orig_dx;
+	__kernel_long_t ret;
+	x86_reg_t orig_dx;
 
 	/* Write faults or kernel-privilege faults never get fixed up. */
 	if ((error_code & (X86_PF_WRITE | X86_PF_USER)) != X86_PF_USER)

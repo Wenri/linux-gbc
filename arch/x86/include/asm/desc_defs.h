@@ -145,11 +145,11 @@ struct gate_struct {
 typedef struct gate_struct gate_desc;
 
 #ifndef _SETUP
-static inline unsigned long gate_offset(const gate_desc *g)
+static inline x86_reg_t gate_offset(const gate_desc *g)
 {
 #ifdef CONFIG_X86_64
 	return g->offset_low | ((unsigned long)g->offset_middle << 16) |
-		((unsigned long) g->offset_high << 32);
+		((x86_reg_t) g->offset_high << 32);
 #else
 	return g->offset_low | ((unsigned long)g->offset_middle << 16);
 #endif
@@ -163,7 +163,7 @@ static inline unsigned long gate_segment(const gate_desc *g)
 
 struct desc_ptr {
 	unsigned short size;
-	unsigned long address;
+	x86_reg_t address;
 } __attribute__((packed)) ;
 
 #endif /* !__ASSEMBLER__ */

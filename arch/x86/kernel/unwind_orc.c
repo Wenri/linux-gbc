@@ -47,7 +47,7 @@ early_param("unwind_debug", unwind_debug_cmdline);
 static void unwind_dump(struct unwind_state *state)
 {
 	static bool dumped_before;
-	unsigned long word, *sp;
+	x86_reg_t word, *sp;
 	struct stack_info stack_info = {0};
 	unsigned long visit_mask = 0;
 
@@ -386,7 +386,7 @@ unsigned long unwind_get_return_address(struct unwind_state *state)
 }
 EXPORT_SYMBOL_GPL(unwind_get_return_address);
 
-unsigned long *unwind_get_return_address_ptr(struct unwind_state *state)
+x86_reg_t *unwind_get_return_address_ptr(struct unwind_state *state)
 {
 	if (unwind_done(state))
 		return NULL;
@@ -400,7 +400,7 @@ unsigned long *unwind_get_return_address_ptr(struct unwind_state *state)
 	return NULL;
 }
 
-static bool stack_access_ok(struct unwind_state *state, unsigned long _addr,
+static bool stack_access_ok(struct unwind_state *state, x86_reg_t _addr,
 			    size_t len)
 {
 	struct stack_info *info = &state->stack_info;
@@ -413,8 +413,8 @@ static bool stack_access_ok(struct unwind_state *state, unsigned long _addr,
 		on_stack(info, addr, len);
 }
 
-static bool deref_stack_reg(struct unwind_state *state, unsigned long addr,
-			    unsigned long *val)
+static bool deref_stack_reg(struct unwind_state *state, x86_reg_t addr,
+			    x86_reg_t *val)
 {
 	if (!stack_access_ok(state, addr, sizeof(long)))
 		return false;
@@ -423,8 +423,8 @@ static bool deref_stack_reg(struct unwind_state *state, unsigned long addr,
 	return true;
 }
 
-static bool deref_stack_regs(struct unwind_state *state, unsigned long addr,
-			     unsigned long *ip, unsigned long *sp)
+static bool deref_stack_regs(struct unwind_state *state, x86_reg_t addr,
+			     x86_reg_t *ip, x86_reg_t *sp)
 {
 	struct pt_regs *regs = (struct pt_regs *)addr;
 
@@ -439,8 +439,8 @@ static bool deref_stack_regs(struct unwind_state *state, unsigned long addr,
 	return true;
 }
 
-static bool deref_stack_iret_regs(struct unwind_state *state, unsigned long addr,
-				  unsigned long *ip, unsigned long *sp)
+static bool deref_stack_iret_regs(struct unwind_state *state, x86_reg_t addr,
+				  x86_reg_t *ip, x86_reg_t *sp)
 {
 	struct pt_regs *regs = (void *)addr - IRET_FRAME_OFFSET;
 
@@ -461,7 +461,7 @@ static bool deref_stack_iret_regs(struct unwind_state *state, unsigned long addr
  * happen when early/late IRQ entry code gets interrupted by an NMI.
  */
 static bool get_reg(struct unwind_state *state, unsigned int reg_off,
-		    unsigned long *val)
+		    x86_reg_t *val)
 {
 	unsigned int reg = reg_off/8;
 
@@ -469,12 +469,12 @@ static bool get_reg(struct unwind_state *state, unsigned int reg_off,
 		return false;
 
 	if (state->full_regs) {
-		*val = READ_ONCE_NOCHECK(((unsigned long *)state->regs)[reg]);
+		*val = READ_ONCE_NOCHECK(((x86_reg_t *)state->regs)[reg]);
 		return true;
 	}
 
 	if (state->prev_regs) {
-		*val = READ_ONCE_NOCHECK(((unsigned long *)state->prev_regs)[reg]);
+		*val = READ_ONCE_NOCHECK(((x86_reg_t *)state->prev_regs)[reg]);
 		return true;
 	}
 
@@ -483,7 +483,7 @@ static bool get_reg(struct unwind_state *state, unsigned int reg_off,
 
 bool unwind_next_frame(struct unwind_state *state)
 {
-	unsigned long ip_p, sp, tmp, orig_ip = state->ip, prev_sp = state->sp;
+	x86_reg_t ip_p, sp, tmp, orig_ip = state->ip, prev_sp = state->sp;
 	enum stack_type prev_type = state->stack_info.type;
 	struct orc_entry *orc;
 	bool indirect = false;
@@ -696,7 +696,7 @@ the_end:
 EXPORT_SYMBOL_GPL(unwind_next_frame);
 
 void __unwind_start(struct unwind_state *state, struct task_struct *task,
-		    struct pt_regs *regs, unsigned long *first_frame)
+		    struct pt_regs *regs, x86_reg_t *first_frame)
 {
 	memset(state, 0, sizeof(*state));
 	state->task = task;

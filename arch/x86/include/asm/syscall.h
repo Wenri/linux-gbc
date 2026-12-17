@@ -17,16 +17,16 @@
 #include <asm/unistd.h>
 
 /* This is used purely for kernel/trace/trace_syscalls.c */
-typedef long (*sys_call_ptr_t)(const struct pt_regs *);
+typedef __kernel_long_t (*sys_call_ptr_t)(const struct pt_regs *);
 extern const sys_call_ptr_t sys_call_table[];
 
 /*
  * These may not exist, but still put the prototypes in so we
  * can use IS_ENABLED().
  */
-extern long ia32_sys_call(const struct pt_regs *, unsigned int nr);
-extern long x32_sys_call(const struct pt_regs *, unsigned int nr);
-extern long x64_sys_call(const struct pt_regs *, unsigned int nr);
+extern __kernel_long_t ia32_sys_call(const struct pt_regs *, unsigned int nr);
+extern __kernel_long_t x32_sys_call(const struct pt_regs *, unsigned int nr);
+extern __kernel_long_t x64_sys_call(const struct pt_regs *, unsigned int nr);
 
 /*
  * Only the low 32 bits of orig_ax are meaningful, so we return int.
@@ -54,7 +54,7 @@ static inline void syscall_rollback(struct task_struct *task,
 static inline long syscall_get_error(struct task_struct *task,
 				     struct pt_regs *regs)
 {
-	unsigned long error = regs->ax;
+	__kernel_ulong_t error = regs->ax;
 #ifdef CONFIG_IA32_EMULATION
 	/*
 	 * TS_COMPAT is set for 32-bit syscall entries and then
@@ -65,12 +65,12 @@ static inline long syscall_get_error(struct task_struct *task,
 		 * Sign-extend the value so (int)-EFOO becomes (long)-EFOO
 		 * and will match correctly in comparisons.
 		 */
-		error = (long) (int) error;
+		error = (__kernel_long_t) (int) error;
 #endif
 	return IS_ERR_VALUE(error) ? error : 0;
 }
 
-static inline long syscall_get_return_value(struct task_struct *task,
+static inline __kernel_long_t syscall_get_return_value(struct task_struct *task,
 					    struct pt_regs *regs)
 {
 	return regs->ax;
@@ -78,9 +78,9 @@ static inline long syscall_get_return_value(struct task_struct *task,
 
 static inline void syscall_set_return_value(struct task_struct *task,
 					    struct pt_regs *regs,
-					    int error, long val)
+					    int error, __kernel_long_t val)
 {
-	regs->ax = (long) error ?: val;
+	regs->ax = (__kernel_long_t) error ?: val;
 }
 
 #ifdef CONFIG_X86_32

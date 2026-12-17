@@ -139,7 +139,7 @@ void int3_emulate_jmp(struct pt_regs *regs, unsigned long ip)
 }
 
 static __always_inline
-void int3_emulate_push(struct pt_regs *regs, unsigned long val)
+void int3_emulate_push(struct pt_regs *regs, x86_reg_t val)
 {
 	/*
 	 * The INT3 handler in entry_64.S adds a gap between the
@@ -151,15 +151,15 @@ void int3_emulate_push(struct pt_regs *regs, unsigned long val)
 	 * (any) hardware exception and pt_regs; see the
 	 * FIXUP_FRAME macro.
 	 */
-	regs->sp -= sizeof(unsigned long);
+	regs->sp -= sizeof(x86_reg_t);
 	*(unsigned long *)regs->sp = val;
 }
 
 static __always_inline
-unsigned long int3_emulate_pop(struct pt_regs *regs)
+x86_reg_t int3_emulate_pop(struct pt_regs *regs)
 {
 	unsigned long val = *(unsigned long *)regs->sp;
-	regs->sp += sizeof(unsigned long);
+	regs->sp += sizeof(x86_reg_t);
 	return val;
 }
 

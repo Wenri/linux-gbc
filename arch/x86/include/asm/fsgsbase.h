@@ -14,37 +14,37 @@
  * work on the current task or on a non-running (typically stopped
  * ptrace child) task.
  */
-extern unsigned long x86_fsbase_read_task(struct task_struct *task);
-extern unsigned long x86_gsbase_read_task(struct task_struct *task);
-extern void x86_fsbase_write_task(struct task_struct *task, unsigned long fsbase);
-extern void x86_gsbase_write_task(struct task_struct *task, unsigned long gsbase);
+extern x86_reg_t x86_fsbase_read_task(struct task_struct *task);
+extern x86_reg_t x86_gsbase_read_task(struct task_struct *task);
+extern void x86_fsbase_write_task(struct task_struct *task, x86_reg_t fsbase);
+extern void x86_gsbase_write_task(struct task_struct *task, x86_reg_t gsbase);
 
 /* Must be protected by X86_FEATURE_FSGSBASE check. */
 
-static __always_inline unsigned long rdfsbase(void)
+static __always_inline x86_reg_t rdfsbase(void)
 {
-	unsigned long fsbase;
+	x86_reg_t fsbase;
 
 	asm volatile("rdfsbase %0" : "=r" (fsbase) :: "memory");
 
 	return fsbase;
 }
 
-static __always_inline unsigned long rdgsbase(void)
+static __always_inline x86_reg_t rdgsbase(void)
 {
-	unsigned long gsbase;
+	x86_reg_t gsbase;
 
 	asm volatile("rdgsbase %0" : "=r" (gsbase) :: "memory");
 
 	return gsbase;
 }
 
-static __always_inline void wrfsbase(unsigned long fsbase)
+static __always_inline void wrfsbase(x86_reg_t fsbase)
 {
 	asm volatile("wrfsbase %0" :: "r" (fsbase) : "memory");
 }
 
-static __always_inline void wrgsbase(unsigned long gsbase)
+static __always_inline void wrgsbase(x86_reg_t gsbase)
 {
 	asm volatile("wrgsbase %0" :: "r" (gsbase) : "memory");
 }
@@ -53,9 +53,9 @@ static __always_inline void wrgsbase(unsigned long gsbase)
 
 /* Helper functions for reading/writing FS/GS base */
 
-static inline unsigned long x86_fsbase_read_cpu(void)
+static inline x86_reg_t x86_fsbase_read_cpu(void)
 {
-	unsigned long fsbase;
+	x86_reg_t fsbase;
 
 	if (boot_cpu_has(X86_FEATURE_FSGSBASE))
 		fsbase = rdfsbase();
@@ -65,7 +65,7 @@ static inline unsigned long x86_fsbase_read_cpu(void)
 	return fsbase;
 }
 
-static inline void x86_fsbase_write_cpu(unsigned long fsbase)
+static inline void x86_fsbase_write_cpu(x86_reg_t fsbase)
 {
 	if (boot_cpu_has(X86_FEATURE_FSGSBASE))
 		wrfsbase(fsbase);
@@ -73,9 +73,9 @@ static inline void x86_fsbase_write_cpu(unsigned long fsbase)
 		wrmsrq(MSR_FS_BASE, fsbase);
 }
 
-extern unsigned long x86_gsbase_read_cpu_inactive(void);
-extern void x86_gsbase_write_cpu_inactive(unsigned long gsbase);
-extern unsigned long x86_fsgsbase_read_task(struct task_struct *task,
+extern x86_reg_t x86_gsbase_read_cpu_inactive(void);
+extern void x86_gsbase_write_cpu_inactive(x86_reg_t gsbase);
+extern x86_reg_t x86_fsgsbase_read_task(struct task_struct *task,
 					    unsigned short selector);
 
 #endif /* CONFIG_X86_64 */

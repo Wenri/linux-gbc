@@ -416,7 +416,7 @@ bad:
  * Note we only handle faults in kernel here.
  * Does nothing on 32-bit.
  */
-static int is_errata93(struct pt_regs *regs, unsigned long address)
+static int is_errata93(struct pt_regs *regs, x86_reg_t address)
 {
 #if defined(CONFIG_X86_64) && defined(CONFIG_CPU_SUP_AMD)
 	if (boot_cpu_data.x86_vendor != X86_VENDOR_AMD
@@ -451,7 +451,7 @@ static int is_errata93(struct pt_regs *regs, unsigned long address)
  * are not reachable. Just detect this case and return.  Any code
  * segment in LDT is compatibility mode.
  */
-static int is_errata100(struct pt_regs *regs, unsigned long address)
+static int is_errata100(struct pt_regs *regs, x86_reg_t address)
 {
 #ifdef CONFIG_X86_64
 	if ((regs->cs == __USER32_CS || (regs->cs & (1<<2))) && (address >> 32))
@@ -1483,7 +1483,7 @@ handle_page_fault(struct pt_regs *regs, unsigned long error_code,
 DEFINE_IDTENTRY_RAW_ERRORCODE(exc_page_fault)
 {
 	irqentry_state_t state;
-	unsigned long address;
+	x86_reg_t address;
 
 	address = cpu_feature_enabled(X86_FEATURE_FRED) ? fred_event_data(regs) : read_cr2();
 

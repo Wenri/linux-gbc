@@ -39,7 +39,7 @@ void posix_cputimers_group_init(struct posix_cputimers *pct, u64 cpu_limit)
  * Returns 0 on success, -ESRCH on failure.  Can fail if the task is exiting and
  * we cannot lock_task_sighand.  Cannot fail if task is current.
  */
-int update_rlimit_cpu(struct task_struct *task, unsigned long rlim_new)
+int update_rlimit_cpu(struct task_struct *task, __kernel_ulong_t rlim_new)
 {
 	u64 nsecs = (u64)rlim_new * NSEC_PER_SEC;
 	unsigned long irq_fl;
@@ -935,7 +935,7 @@ static void check_thread_timers(struct task_struct *tsk,
 {
 	struct posix_cputimers *pct = &tsk->posix_cputimers;
 	u64 samples[CPUCLOCK_MAX];
-	unsigned long soft;
+	__kernel_ulong_t soft;
 
 	if (dl_task(tsk))
 		check_dl_overrun(tsk);
@@ -953,7 +953,7 @@ static void check_thread_timers(struct task_struct *tsk,
 	if (soft != RLIM_INFINITY) {
 		/* Task RT timeout is accounted in jiffies. RTTIME is usec */
 		unsigned long rttime = tsk->rt.timeout * (USEC_PER_SEC / HZ);
-		unsigned long hard = task_rlimit_max(tsk, RLIMIT_RTTIME);
+		__kernel_ulong_t hard = task_rlimit_max(tsk, RLIMIT_RTTIME);
 
 		/* At the hard limit, send SIGKILL. No further action. */
 		if (hard != RLIM_INFINITY &&
@@ -1013,7 +1013,7 @@ static void check_process_timers(struct task_struct *tsk,
 	struct signal_struct *const sig = tsk->signal;
 	struct posix_cputimers *pct = &sig->posix_cputimers;
 	u64 samples[CPUCLOCK_MAX];
-	unsigned long soft;
+	__kernel_ulong_t soft;
 
 	/*
 	 * If there are no active process wide timers (POSIX 1.b, itimers,
@@ -1049,7 +1049,7 @@ static void check_process_timers(struct task_struct *tsk,
 	soft = task_rlimit(tsk, RLIMIT_CPU);
 	if (soft != RLIM_INFINITY) {
 		/* RLIMIT_CPU is in seconds. Samples are nanoseconds */
-		unsigned long hard = task_rlimit_max(tsk, RLIMIT_CPU);
+		__kernel_ulong_t hard = task_rlimit_max(tsk, RLIMIT_CPU);
 		u64 ptime = samples[CPUCLOCK_PROF];
 		u64 softns = (u64)soft * NSEC_PER_SEC;
 		u64 hardns = (u64)hard * NSEC_PER_SEC;

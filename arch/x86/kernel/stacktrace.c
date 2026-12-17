@@ -81,7 +81,7 @@ int arch_stack_walk_reliable(stack_trace_consume_fn consume_entry,
 
 struct stack_frame_user {
 	const void __user	*next_fp;
-	unsigned long		ret_addr;
+	x86_reg_t		ret_addr;
 };
 
 static int

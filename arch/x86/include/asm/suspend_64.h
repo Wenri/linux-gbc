@@ -37,21 +37,21 @@ struct saved_context {
 	 * so we save them separately.  We save the kernelmode GSBASE to
 	 * restore percpu access after resume.
 	 */
-	unsigned long kernelmode_gs_base, usermode_gs_base, fs_base;
+	x86_reg_t kernelmode_gs_base, usermode_gs_base, fs_base;
 
-	unsigned long cr0, cr2, cr3, cr4;
+	x86_reg_t cr0, cr2, cr3, cr4;
 	u64 misc_enable;
 	struct saved_msrs saved_msrs;
-	unsigned long efer;
+	x86_reg_t efer;
 	u16 gdt_pad; /* Unused */
 	struct desc_ptr gdt_desc;
 	u16 idt_pad;
 	struct desc_ptr idt;
 	u16 ldt;
 	u16 tss;
-	unsigned long tr;
-	unsigned long safety;
-	unsigned long return_address;
+	x86_reg_t tr;
+	x86_reg_t safety;
+	x86_reg_t return_address;
 	bool misc_enable_saved;
 } __attribute__((packed));
 

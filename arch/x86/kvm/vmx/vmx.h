@@ -204,7 +204,7 @@ struct vcpu_vmx {
 	u8		      x2apic_msr_bitmap_mode;
 
 	u32                   idt_vectoring_info;
-	ulong                 rflags;
+	x86_reg_t                 rflags;
 
 	/*
 	 * User return MSRs are always emulated when enabled in the guest, but
@@ -238,14 +238,14 @@ struct vcpu_vmx {
 
 	struct {
 		int vm86_active;
-		ulong save_rflags;
+		x86_reg_t save_rflags;
 		struct kvm_segment segs[8];
 	} rmode;
 	struct {
 		u32 bitmask; /* 4 bits per segment (1 bit per field) */
 		struct kvm_save_segment {
 			u16 selector;
-			unsigned long base;
+			x86_reg_t base;
 			u32 limit;
 			u32 ar;
 		} seg[8];
@@ -313,7 +313,7 @@ static __always_inline union vmx_exit_reason vmx_get_exit_reason(struct kvm_vcpu
 	return to_vt(vcpu)->exit_reason;
 }
 
-static __always_inline unsigned long vmx_get_exit_qual(struct kvm_vcpu *vcpu)
+static __always_inline x86_reg_t vmx_get_exit_qual(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_vt *vt = to_vt(vcpu);
 
@@ -341,17 +341,17 @@ void free_vpid(int vpid);
 void vmx_set_constant_host_state(struct vcpu_vmx *vmx);
 void vmx_prepare_switch_to_guest(struct kvm_vcpu *vcpu);
 void vmx_set_host_fs_gs(struct vmcs_host_state *host, u16 fs_sel, u16 gs_sel,
-			unsigned long fs_base, unsigned long gs_base);
+			x86_reg_t fs_base, x86_reg_t gs_base);
 int vmx_get_cpl(struct kvm_vcpu *vcpu);
 int vmx_get_cpl_no_cache(struct kvm_vcpu *vcpu);
 bool vmx_emulation_required(struct kvm_vcpu *vcpu);
-unsigned long vmx_get_rflags(struct kvm_vcpu *vcpu);
-void vmx_set_rflags(struct kvm_vcpu *vcpu, unsigned long rflags);
+x86_reg_t vmx_get_rflags(struct kvm_vcpu *vcpu);
+void vmx_set_rflags(struct kvm_vcpu *vcpu, x86_reg_t rflags);
 u32 vmx_get_interrupt_shadow(struct kvm_vcpu *vcpu);
 void vmx_set_interrupt_shadow(struct kvm_vcpu *vcpu, int mask);
 int vmx_set_efer(struct kvm_vcpu *vcpu, u64 efer);
-void vmx_set_cr0(struct kvm_vcpu *vcpu, unsigned long cr0);
-void vmx_set_cr4(struct kvm_vcpu *vcpu, unsigned long cr4);
+void vmx_set_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0);
+void vmx_set_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4);
 void set_cr4_guest_host_mask(struct vcpu_vmx *vmx);
 void ept_save_pdptrs(struct kvm_vcpu *vcpu);
 void vmx_get_segment(struct kvm_vcpu *vcpu, struct kvm_segment *var, int seg);
@@ -367,10 +367,10 @@ void vmx_set_nmi_mask(struct kvm_vcpu *vcpu, bool masked);
 void vmx_set_virtual_apic_mode(struct kvm_vcpu *vcpu);
 struct vmx_uret_msr *vmx_find_uret_msr(struct vcpu_vmx *vmx, u32 msr);
 void pt_update_intercept_for_msr(struct kvm_vcpu *vcpu);
-void vmx_update_host_rsp(struct vcpu_vmx *vmx, unsigned long host_rsp);
+void vmx_update_host_rsp(struct vcpu_vmx *vmx, x86_reg_t host_rsp);
 void vmx_spec_ctrl_restore_host(struct vcpu_vmx *vmx, unsigned int flags);
 unsigned int __vmx_vcpu_run_flags(struct vcpu_vmx *vmx);
-bool __vmx_vcpu_run(struct vcpu_vmx *vmx, unsigned long *regs,
+bool __vmx_vcpu_run(struct vcpu_vmx *vmx, x86_reg_t *regs,
 		    unsigned int flags);
 void vmx_ept_load_pdptrs(struct kvm_vcpu *vcpu);
 
@@ -631,9 +631,9 @@ BUILD_CONTROLS_SHADOW(tertiary_exec, TERTIARY_VM_EXEC_CONTROL, 64)
 				(1 << VCPU_EXREG_EXIT_INFO_1) | \
 				(1 << VCPU_EXREG_EXIT_INFO_2))
 
-static inline unsigned long vmx_l1_guest_owned_cr0_bits(void)
+static inline x86_reg_t vmx_l1_guest_owned_cr0_bits(void)
 {
-	unsigned long bits = KVM_POSSIBLE_CR0_GUEST_BITS;
+	x86_reg_t bits = KVM_POSSIBLE_CR0_GUEST_BITS;
 
 	/*
 	 * CR0.WP needs to be intercepted when KVM is shadowing legacy paging

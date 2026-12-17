@@ -290,7 +290,7 @@ extern struct paravirt_patch_template pv_ops;
 #else  /* CONFIG_X86_64 */
 /* [re]ax isn't an arg, but the return val */
 #define PVOP_CALL_ARGS						\
-	unsigned long __edi = __edi, __esi = __esi,		\
+	x86_reg_t __edi = __edi, __esi = __esi,		\
 		__edx = __edx, __ecx = __ecx, __eax = __eax;
 
 #define PVOP_CALL_ARG1(x)		"D" ((unsigned long)(x))
@@ -322,7 +322,7 @@ extern struct paravirt_patch_template pv_ops;
 
 #define PVOP_RETVAL(rettype)						\
 	({	unsigned long __mask = ~0UL;				\
-		BUILD_BUG_ON(sizeof(rettype) > sizeof(unsigned long));	\
+		BUILD_BUG_ON(sizeof(rettype) > sizeof(x86_reg_t));	\
 		switch (sizeof(rettype)) {				\
 		case 1: __mask =       0xffUL; break;			\
 		case 2: __mask =     0xffffUL; break;			\

@@ -704,9 +704,9 @@ void speculation_ctrl_update_current(void)
 	preempt_enable();
 }
 
-static inline void cr4_toggle_bits_irqsoff(unsigned long mask)
+static inline void cr4_toggle_bits_irqsoff(x86_reg_t mask)
 {
-	unsigned long newval, cr4 = this_cpu_read(cpu_tlbstate.cr4);
+	x86_reg_t newval, cr4 = this_cpu_read(cpu_tlbstate.cr4);
 
 	newval = cr4 ^ mask;
 	if (newval != cr4) {

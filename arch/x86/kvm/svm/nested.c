@@ -75,7 +75,7 @@ static u64 nested_svm_get_tdp_pdptr(struct kvm_vcpu *vcpu, int index)
 	return pdpte;
 }
 
-static unsigned long nested_svm_get_tdp_cr3(struct kvm_vcpu *vcpu)
+static x86_reg_t nested_svm_get_tdp_cr3(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
 
@@ -627,7 +627,7 @@ static void nested_svm_transition_tlb_flush(struct kvm_vcpu *vcpu)
  * Load guest's/host's cr3 on nested vmentry or vmexit. @nested_npt is true
  * if we are emulating VM-Entry into a guest with NPT enabled.
  */
-static int nested_svm_load_cr3(struct kvm_vcpu *vcpu, unsigned long cr3,
+static int nested_svm_load_cr3(struct kvm_vcpu *vcpu, x86_reg_t cr3,
 			       bool nested_npt, bool reload_pdptrs)
 {
 	if (CC(!kvm_vcpu_is_legal_cr3(vcpu, cr3)))
@@ -1859,7 +1859,7 @@ static int svm_set_nested_state(struct kvm_vcpu *vcpu,
 	struct vmcb_control_area *ctl;
 	struct vmcb_save_area *save;
 	struct vmcb_ctrl_area_cached ctl_cached;
-	unsigned long cr0;
+	x86_reg_t cr0;
 	int ret;
 
 	BUILD_BUG_ON(sizeof(struct vmcb_control_area) + sizeof(struct vmcb_save_area) >

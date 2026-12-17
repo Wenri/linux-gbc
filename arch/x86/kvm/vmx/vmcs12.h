@@ -75,7 +75,7 @@ struct __packed vmcs12 {
 	/*
 	 * To allow migration of L1 (complete with its L2 guests) between
 	 * machines of different natural widths (32 or 64 bit), we cannot have
-	 * unsigned long fields with no explicit size. We use u64 (aliased
+	 * x86_reg_t fields with no explicit size. We use u64 (aliased
 	 * natural_width) instead. Luckily, x86 is little-endian.
 	 */
 	natural_width cr0_guest_host_mask;
@@ -379,7 +379,7 @@ extern unsigned int nr_vmcs12_fields __ro_after_init;
 
 void __init nested_vmx_setup_vmcs12_fields(void);
 
-static inline short get_vmcs12_field_offset(unsigned long field)
+static inline short get_vmcs12_field_offset(x86_reg_t field)
 {
 	unsigned short offset;
 	unsigned int index;
@@ -398,7 +398,7 @@ static inline short get_vmcs12_field_offset(unsigned long field)
 	return offset;
 }
 
-static inline u64 vmcs12_read_any(struct vmcs12 *vmcs12, unsigned long field,
+static inline u64 vmcs12_read_any(struct vmcs12 *vmcs12, x86_reg_t field,
 				  u16 offset)
 {
 	char *p = (char *)vmcs12 + offset;
@@ -418,7 +418,7 @@ static inline u64 vmcs12_read_any(struct vmcs12 *vmcs12, unsigned long field,
 	}
 }
 
-static inline void vmcs12_write_any(struct vmcs12 *vmcs12, unsigned long field,
+static inline void vmcs12_write_any(struct vmcs12 *vmcs12, x86_reg_t field,
 				    u16 offset, u64 field_value)
 {
 	char *p = (char *)vmcs12 + offset;

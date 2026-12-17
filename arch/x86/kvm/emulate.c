@@ -278,7 +278,7 @@ static void invalidate_registers(struct x86_emulate_ctxt *ctxt)
 #define EM_ASM_START(op) \
 static int em_##op(struct x86_emulate_ctxt *ctxt) \
 { \
-	unsigned long flags = (ctxt->eflags & EFLAGS_MASK) | X86_EFLAGS_IF; \
+	x86_reg_t flags = (ctxt->eflags & EFLAGS_MASK) | X86_EFLAGS_IF; \
 	int bytes = 1, ok = 1; \
 	if (!(ctxt->d & ByteOp)) \
 		bytes = ctxt->dst.bytes; \
@@ -435,17 +435,17 @@ static int emulator_check_intercept(struct x86_emulate_ctxt *ctxt,
 	return ctxt->ops->intercept(ctxt, &info, stage);
 }
 
-static void assign_masked(ulong *dest, ulong src, ulong mask)
+static void assign_masked(x86_reg_t *dest, x86_reg_t src, x86_reg_t mask)
 {
 	*dest = (*dest & ~mask) | (src & mask);
 }
 
-static inline unsigned long ad_mask(struct x86_emulate_ctxt *ctxt)
+static inline x86_reg_t ad_mask(struct x86_emulate_ctxt *ctxt)
 {
 	return (1UL << (ctxt->ad_bytes << 3)) - 1;
 }
 
-static ulong stack_mask(struct x86_emulate_ctxt *ctxt)
+static x86_reg_t stack_mask(struct x86_emulate_ctxt *ctxt)
 {
 	u16 sel;
 	struct desc_struct ss;
@@ -462,22 +462,22 @@ static int stack_size(struct x86_emulate_ctxt *ctxt)
 }
 
 /* Access/update address held in a register, based on addressing mode. */
-static inline unsigned long
-address_mask(struct x86_emulate_ctxt *ctxt, unsigned long reg)
+static inline x86_reg_t
+address_mask(struct x86_emulate_ctxt *ctxt, x86_reg_t reg)
 {
-	if (ctxt->ad_bytes == sizeof(unsigned long))
+	if (ctxt->ad_bytes == sizeof(x86_reg_t))
 		return reg;
 	else
 		return reg & ad_mask(ctxt);
 }
 
-static inline unsigned long
+static inline x86_reg_t
 register_address(struct x86_emulate_ctxt *ctxt, int reg)
 {
 	return address_mask(ctxt, reg_read(ctxt, reg));
 }
 
-static void masked_increment(ulong *reg, ulong mask, int inc)
+static void masked_increment(x86_reg_t *reg, x86_reg_t mask, int inc)
 {
 	assign_masked(reg, *reg + inc, mask);
 }
@@ -485,7 +485,7 @@ static void masked_increment(ulong *reg, ulong mask, int inc)
 static inline void
 register_address_increment(struct x86_emulate_ctxt *ctxt, int reg, int inc)
 {
-	ulong *preg = reg_rmw(ctxt, reg);
+	x86_reg_t *preg = reg_rmw(ctxt, reg);
 
 	insn_assign_reg(preg, *preg + inc, ctxt->ad_bytes);
 }
@@ -502,7 +502,7 @@ static u32 desc_limit_scaled(struct desc_struct *desc)
 	return desc->g ? (limit << 12) | 0xfff : limit;
 }
 
-static unsigned long seg_base(struct x86_emulate_ctxt *ctxt, int seg)
+static x86_reg_t seg_base(struct x86_emulate_ctxt *ctxt, int seg)
 {
 	if (ctxt->mode == X86EMUL_MODE_PROT64 && seg < VCPU_SREG_FS)
 		return 0;
@@ -619,12 +619,12 @@ static unsigned insn_alignment(struct x86_emulate_ctxt *ctxt, unsigned size)
 static __always_inline int __linearize(struct x86_emulate_ctxt *ctxt,
 				       struct segmented_address addr,
 				       unsigned *max_size, unsigned size,
-				       enum x86emul_mode mode, ulong *linear,
+				       enum x86emul_mode mode, x86_reg_t *linear,
 				       unsigned int flags)
 {
 	struct desc_struct desc;
 	bool usable;
-	ulong la;
+	x86_reg_t la;
 	u32 lim;
 	u16 sel;
 	u8  va_bits;
@@ -686,22 +686,22 @@ bad:
 static int linearize(struct x86_emulate_ctxt *ctxt,
 		     struct segmented_address addr,
 		     unsigned size, bool write,
-		     ulong *linear)
+		     x86_reg_t *linear)
 {
 	unsigned max_size;
 	return __linearize(ctxt, addr, &max_size, size, ctxt->mode, linear,
 			   write ? X86EMUL_F_WRITE : 0);
 }
 
-static inline int assign_eip(struct x86_emulate_ctxt *ctxt, ulong dst)
+static inline int assign_eip(struct x86_emulate_ctxt *ctxt, x86_reg_t dst)
 {
-	ulong linear;
+	x86_reg_t linear;
 	int rc;
 	unsigned max_size;
 	struct segmented_address addr = { .seg = VCPU_SREG_CS,
 					   .ea = dst };
 
-	if (ctxt->op_bytes != sizeof(unsigned long))
+	if (ctxt->op_bytes != sizeof(x86_reg_t))
 		addr.ea = dst & ((1UL << (ctxt->op_bytes << 3)) - 1);
 	rc = __linearize(ctxt, addr, &max_size, 1, ctxt->mode, &linear,
 			 X86EMUL_F_FETCH);
@@ -756,12 +756,12 @@ static inline int emulator_recalc_and_set_mode(struct x86_emulate_ctxt *ctxt)
 	return X86EMUL_CONTINUE;
 }
 
-static inline int assign_eip_near(struct x86_emulate_ctxt *ctxt, ulong dst)
+static inline int assign_eip_near(struct x86_emulate_ctxt *ctxt, x86_reg_t dst)
 {
 	return assign_eip(ctxt, dst);
 }
 
-static int assign_eip_far(struct x86_emulate_ctxt *ctxt, ulong dst)
+static int assign_eip_far(struct x86_emulate_ctxt *ctxt, x86_reg_t dst)
 {
 	int rc = emulator_recalc_and_set_mode(ctxt);
 
@@ -776,14 +776,14 @@ static inline int jmp_rel(struct x86_emulate_ctxt *ctxt, int rel)
 	return assign_eip_near(ctxt, ctxt->_eip + rel);
 }
 
-static int linear_read_system(struct x86_emulate_ctxt *ctxt, ulong linear,
+static int linear_read_system(struct x86_emulate_ctxt *ctxt, x86_reg_t linear,
 			      void *data, unsigned size)
 {
 	return ctxt->ops->read_std(ctxt, linear, data, size, &ctxt->exception, true);
 }
 
 static int linear_write_system(struct x86_emulate_ctxt *ctxt,
-			       ulong linear, void *data,
+			       x86_reg_t linear, void *data,
 			       unsigned int size)
 {
 	return ctxt->ops->write_std(ctxt, linear, data, size, &ctxt->exception, true);
@@ -795,7 +795,7 @@ static int segmented_read_std(struct x86_emulate_ctxt *ctxt,
 			      unsigned size)
 {
 	int rc;
-	ulong linear;
+	x86_reg_t linear;
 
 	rc = linearize(ctxt, addr, size, false, &linear);
 	if (rc != X86EMUL_CONTINUE)
@@ -809,7 +809,7 @@ static int segmented_write_std(struct x86_emulate_ctxt *ctxt,
 			       unsigned int size)
 {
 	int rc;
-	ulong linear;
+	x86_reg_t linear;
 
 	rc = linearize(ctxt, addr, size, true, &linear);
 	if (rc != X86EMUL_CONTINUE)
@@ -825,7 +825,7 @@ static int __do_insn_fetch_bytes(struct x86_emulate_ctxt *ctxt, int op_size)
 {
 	int rc;
 	unsigned size, max_size;
-	unsigned long linear;
+	x86_reg_t linear;
 	int cur_size = ctxt->fetch.end - ctxt->fetch.data;
 	struct segmented_address addr = { .seg = VCPU_SREG_CS,
 					   .ea = ctxt->eip + cur_size };
@@ -919,7 +919,7 @@ static void *decode_register(struct x86_emulate_ctxt *ctxt, u8 modrm_reg,
 
 static int read_descriptor(struct x86_emulate_ctxt *ctxt,
 			   struct segmented_address addr,
-			   u16 *size, unsigned long *address, int op_bytes)
+			   u16 *size, x86_reg_t *address, int op_bytes)
 {
 	int rc;
 
@@ -993,7 +993,7 @@ static int em_bsr_c(struct x86_emulate_ctxt *ctxt)
 	return em_bsr(ctxt);
 }
 
-static __always_inline u8 test_cc(unsigned int condition, unsigned long flags)
+static __always_inline u8 test_cc(unsigned int condition, x86_reg_t flags)
 {
 	return __emulate_cc(flags, condition & 0xf);
 }
@@ -1116,7 +1116,7 @@ static int decode_modrm(struct x86_emulate_ctxt *ctxt,
 	u8 sib;
 	int index_reg, base_reg, scale;
 	int rc = X86EMUL_CONTINUE;
-	ulong modrm_ea = 0;
+	x86_reg_t modrm_ea = 0;
 
 	ctxt->modrm_reg = (ctxt->rex_bits & REX_R ? 8 : 0);
 	index_reg = (ctxt->rex_bits & REX_X ? 8 : 0);
@@ -1274,7 +1274,7 @@ static void fetch_bit_operand(struct x86_emulate_ctxt *ctxt)
 }
 
 static int read_emulated(struct x86_emulate_ctxt *ctxt,
-			 unsigned long addr, void *dest, unsigned size)
+			 x86_reg_t addr, void *dest, unsigned size)
 {
 	int rc;
 	struct read_cache *mc = &ctxt->mem_read;
@@ -1304,7 +1304,7 @@ static int segmented_read(struct x86_emulate_ctxt *ctxt,
 			  unsigned size)
 {
 	int rc;
-	ulong linear;
+	x86_reg_t linear;
 
 	rc = linearize(ctxt, addr, size, false, &linear);
 	if (rc != X86EMUL_CONTINUE)
@@ -1318,7 +1318,7 @@ static int segmented_write(struct x86_emulate_ctxt *ctxt,
 			   unsigned size)
 {
 	int rc;
-	ulong linear;
+	x86_reg_t linear;
 
 	rc = linearize(ctxt, addr, size, true, &linear);
 	if (rc != X86EMUL_CONTINUE)
@@ -1333,7 +1333,7 @@ static int segmented_cmpxchg(struct x86_emulate_ctxt *ctxt,
 			     unsigned size)
 {
 	int rc;
-	ulong linear;
+	x86_reg_t linear;
 
 	rc = linearize(ctxt, addr, size, true, &linear);
 	if (rc != X86EMUL_CONTINUE)
@@ -1381,7 +1381,7 @@ static int read_interrupt_descriptor(struct x86_emulate_ctxt *ctxt,
 				     u16 index, struct desc_struct *desc)
 {
 	struct desc_ptr dt;
-	ulong addr;
+	x86_reg_t addr;
 
 	ctxt->ops->get_idt(ctxt, &dt);
 
@@ -1414,11 +1414,11 @@ static void get_descriptor_table_ptr(struct x86_emulate_ctxt *ctxt,
 }
 
 static int get_descriptor_ptr(struct x86_emulate_ctxt *ctxt,
-			      u16 selector, ulong *desc_addr_p)
+			      u16 selector, x86_reg_t *desc_addr_p)
 {
 	struct desc_ptr dt;
 	u16 index = selector >> 3;
-	ulong addr;
+	x86_reg_t addr;
 
 	get_descriptor_table_ptr(ctxt, selector, &dt);
 
@@ -1444,7 +1444,7 @@ static int get_descriptor_ptr(struct x86_emulate_ctxt *ctxt,
 /* allowed just for 8 bytes segments */
 static int read_segment_descriptor(struct x86_emulate_ctxt *ctxt,
 				   u16 selector, struct desc_struct *desc,
-				   ulong *desc_addr_p)
+				   x86_reg_t *desc_addr_p)
 {
 	int rc;
 
@@ -1460,7 +1460,7 @@ static int write_segment_descriptor(struct x86_emulate_ctxt *ctxt,
 				    u16 selector, struct desc_struct *desc)
 {
 	int rc;
-	ulong addr;
+	x86_reg_t addr;
 
 	rc = get_descriptor_ptr(ctxt, selector, &addr);
 	if (rc != X86EMUL_CONTINUE)
@@ -1510,7 +1510,7 @@ static int __load_segment_descriptor(struct x86_emulate_ctxt *ctxt,
 	unsigned err_vec = GP_VECTOR;
 	u32 err_code = 0;
 	bool null_selector = !(selector & ~0x3); /* 0000-0003 are null */
-	ulong desc_addr;
+	x86_reg_t desc_addr;
 	int ret;
 	u16 dummy;
 	u32 base3 = 0;
@@ -1827,8 +1827,8 @@ static int emulate_popf(struct x86_emulate_ctxt *ctxt,
 			void *dest, int len)
 {
 	int rc;
-	unsigned long val = 0;
-	unsigned long change_mask;
+	x86_reg_t val = 0;
+	x86_reg_t change_mask;
 	int iopl = (ctxt->eflags & X86_EFLAGS_IOPL) >> X86_EFLAGS_IOPL_BIT;
 	int cpl = ctxt->ops->cpl(ctxt);
 
@@ -1860,7 +1860,7 @@ static int emulate_popf(struct x86_emulate_ctxt *ctxt,
 		break;
 	}
 
-	*(unsigned long *)dest =
+	*(x86_reg_t *)dest =
 		(ctxt->eflags & ~change_mask) | (val & change_mask);
 
 	return rc;
@@ -1879,7 +1879,7 @@ static int em_enter(struct x86_emulate_ctxt *ctxt)
 	int rc;
 	unsigned frame_size = ctxt->src.val;
 	unsigned nesting_level = ctxt->src2.val & 31;
-	ulong rbp;
+	x86_reg_t rbp;
 
 	if (nesting_level)
 		return X86EMUL_UNHANDLEABLE;
@@ -1919,7 +1919,7 @@ static int em_push_sreg(struct x86_emulate_ctxt *ctxt)
 static int em_pop_sreg(struct x86_emulate_ctxt *ctxt)
 {
 	int seg = ctxt->src2.val;
-	unsigned long selector = 0;
+	x86_reg_t selector = 0;
 	int rc;
 
 	rc = emulate_pop(ctxt, &selector, 2);
@@ -1937,7 +1937,7 @@ static int em_pop_sreg(struct x86_emulate_ctxt *ctxt)
 
 static int em_pusha(struct x86_emulate_ctxt *ctxt)
 {
-	unsigned long old_esp = reg_read(ctxt, VCPU_REGS_RSP);
+	x86_reg_t old_esp = reg_read(ctxt, VCPU_REGS_RSP);
 	int rc = X86EMUL_CONTINUE;
 	int reg = VCPU_REGS_RAX;
 
@@ -2060,16 +2060,16 @@ static int emulate_int(struct x86_emulate_ctxt *ctxt, int irq)
 static int emulate_iret_real(struct x86_emulate_ctxt *ctxt)
 {
 	int rc = X86EMUL_CONTINUE;
-	unsigned long temp_eip = 0;
-	unsigned long temp_eflags = 0;
-	unsigned long cs = 0;
-	unsigned long mask = X86_EFLAGS_CF | X86_EFLAGS_PF | X86_EFLAGS_AF |
+	x86_reg_t temp_eip = 0;
+	x86_reg_t temp_eflags = 0;
+	x86_reg_t cs = 0;
+	x86_reg_t mask = X86_EFLAGS_CF | X86_EFLAGS_PF | X86_EFLAGS_AF |
 			     X86_EFLAGS_ZF | X86_EFLAGS_SF | X86_EFLAGS_TF |
 			     X86_EFLAGS_IF | X86_EFLAGS_DF | X86_EFLAGS_OF |
 			     X86_EFLAGS_IOPL | X86_EFLAGS_NT | X86_EFLAGS_RF |
 			     X86_EFLAGS_AC | X86_EFLAGS_ID |
 			     X86_EFLAGS_FIXED;
-	unsigned long vm86_mask = X86_EFLAGS_VM | X86_EFLAGS_VIF |
+	x86_reg_t vm86_mask = X86_EFLAGS_VM | X86_EFLAGS_VIF |
 				  X86_EFLAGS_VIP;
 
 	/* TODO: Add stack limit check */
@@ -2194,7 +2194,7 @@ static int em_cmpxchg8b(struct x86_emulate_ctxt *ctxt)
 static int em_ret(struct x86_emulate_ctxt *ctxt)
 {
 	int rc;
-	unsigned long eip = 0;
+	x86_reg_t eip = 0;
 
 	rc = emulate_pop(ctxt, &eip, ctxt->op_bytes);
 	if (rc != X86EMUL_CONTINUE)
@@ -2206,8 +2206,8 @@ static int em_ret(struct x86_emulate_ctxt *ctxt)
 static int em_ret_far(struct x86_emulate_ctxt *ctxt)
 {
 	int rc;
-	unsigned long eip = 0;
-	unsigned long cs = 0;
+	x86_reg_t eip = 0;
+	x86_reg_t cs = 0;
 	int cpl = ctxt->ops->cpl(ctxt);
 	struct desc_struct new_desc;
 
@@ -2521,7 +2521,7 @@ static bool emulator_io_port_access_allowed(struct x86_emulate_ctxt *ctxt,
 	int r;
 	u16 tr, io_bitmap_ptr, perm, bit_idx = port & 0x7;
 	unsigned mask = (1 << len) - 1;
-	unsigned long base;
+	x86_reg_t base;
 
 	/*
 	 * VMware allows access to these ports even if denied
@@ -2678,7 +2678,7 @@ static int load_state_from_tss16(struct x86_emulate_ctxt *ctxt,
 }
 
 static int task_switch_16(struct x86_emulate_ctxt *ctxt, u16 old_tss_sel,
-			  ulong old_tss_base, struct desc_struct *new_desc)
+			  x86_reg_t old_tss_base, struct desc_struct *new_desc)
 {
 	struct tss_segment_16 tss_seg;
 	int ret;
@@ -2816,7 +2816,7 @@ static int load_state_from_tss32(struct x86_emulate_ctxt *ctxt,
 }
 
 static int task_switch_32(struct x86_emulate_ctxt *ctxt, u16 old_tss_sel,
-			  ulong old_tss_base, struct desc_struct *new_desc)
+			  x86_reg_t old_tss_base, struct desc_struct *new_desc)
 {
 	struct tss_segment_32 tss_seg;
 	int ret;
@@ -2861,10 +2861,10 @@ static int emulator_do_task_switch(struct x86_emulate_ctxt *ctxt,
 	struct desc_struct curr_tss_desc, next_tss_desc;
 	int ret;
 	u16 old_tss_sel = get_segment_selector(ctxt, VCPU_SREG_TR);
-	ulong old_tss_base =
+	x86_reg_t old_tss_base =
 		ops->get_cached_segment_base(ctxt, VCPU_SREG_TR);
 	u32 desc_limit;
-	ulong desc_addr, dr7;
+	x86_reg_t desc_addr, dr7;
 
 	/* FIXME: old_tss_base == ~0 ? */
 
@@ -2944,7 +2944,7 @@ static int emulator_do_task_switch(struct x86_emulate_ctxt *ctxt,
 	if (has_error_code) {
 		ctxt->op_bytes = ctxt->ad_bytes = (next_tss_desc.type & 8) ? 4 : 2;
 		ctxt->lock_prefix = 0;
-		ctxt->src.val = (unsigned long) error_code;
+		ctxt->src.val = (x86_reg_t) error_code;
 		ret = em_push(ctxt);
 	}
 
@@ -3067,7 +3067,7 @@ static int em_call(struct x86_emulate_ctxt *ctxt)
 	int rc;
 	long rel = ctxt->src.val;
 
-	ctxt->src.val = (unsigned long)ctxt->_eip;
+	ctxt->src.val = (x86_reg_t)ctxt->_eip;
 	rc = jmp_rel(ctxt, rel);
 	if (rc != X86EMUL_CONTINUE)
 		return rc;
@@ -3077,7 +3077,7 @@ static int em_call(struct x86_emulate_ctxt *ctxt)
 static int em_call_far(struct x86_emulate_ctxt *ctxt)
 {
 	u16 sel, old_cs;
-	ulong old_eip;
+	x86_reg_t old_eip;
 	int rc;
 	struct desc_struct old_desc, new_desc;
 	const struct x86_emulate_ops *ops = ctxt->ops;
@@ -3121,7 +3121,7 @@ fail:
 static int em_ret_near_imm(struct x86_emulate_ctxt *ctxt)
 {
 	int rc;
-	unsigned long eip = 0;
+	x86_reg_t eip = 0;
 
 	rc = emulate_pop(ctxt, &eip, ctxt->op_bytes);
 	if (rc != X86EMUL_CONTINUE)
@@ -3219,7 +3219,7 @@ static int em_movbe(struct x86_emulate_ctxt *ctxt)
 		 */
 		tmp = (u16)ctxt->src.val;
 		ctxt->dst.val &= ~0xffffUL;
-		ctxt->dst.val |= (unsigned long)swab16(tmp);
+		ctxt->dst.val |= (x86_reg_t)swab16(tmp);
 		break;
 	case 4:
 		ctxt->dst.val = swab32((u32)ctxt->src.val);
@@ -3259,7 +3259,7 @@ static int em_cr_write(struct x86_emulate_ctxt *ctxt)
 
 static int em_dr_write(struct x86_emulate_ctxt *ctxt)
 {
-	unsigned long val;
+	x86_reg_t val;
 
 	if (ctxt->mode == X86EMUL_MODE_PROT64)
 		val = ctxt->src.val & ~0ULL;
@@ -3376,7 +3376,7 @@ static int em_ltr(struct x86_emulate_ctxt *ctxt)
 static int em_invlpg(struct x86_emulate_ctxt *ctxt)
 {
 	int rc;
-	ulong linear;
+	x86_reg_t linear;
 	unsigned int max_size;
 
 	rc = __linearize(ctxt, ctxt->src.addr.mem, &max_size, 1, ctxt->mode,
@@ -3390,7 +3390,7 @@ static int em_invlpg(struct x86_emulate_ctxt *ctxt)
 
 static int em_clts(struct x86_emulate_ctxt *ctxt)
 {
-	ulong cr0;
+	x86_reg_t cr0;
 
 	cr0 = ctxt->ops->get_cr(ctxt, 0);
 	cr0 &= ~X86_CR0_TS;
@@ -3817,7 +3817,7 @@ static int check_dr_read(struct x86_emulate_ctxt *ctxt)
 		return emulate_ud(ctxt);
 
 	if (ctxt->ops->get_dr(ctxt, 7) & DR7_GD) {
-		ulong dr6;
+		x86_reg_t dr6;
 
 		dr6 = ctxt->ops->get_dr(ctxt, 6);
 		dr6 &= ~DR_TRAP_BITS;

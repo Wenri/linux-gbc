@@ -186,8 +186,8 @@ static int mmu_page_zap_pte(struct kvm *kvm, struct kvm_mmu_page *sp,
 			    u64 *spte, struct list_head *invalid_list);
 
 struct kvm_mmu_role_regs {
-	const unsigned long cr0;
-	const unsigned long cr4;
+	const x86_reg_t cr0;
+	const x86_reg_t cr4;
 	const u64 efer;
 };
 
@@ -257,12 +257,12 @@ static struct kvm_mmu_role_regs vcpu_to_role_regs(struct kvm_vcpu *vcpu)
 	return regs;
 }
 
-static unsigned long get_guest_cr3(struct kvm_vcpu *vcpu)
+static x86_reg_t get_guest_cr3(struct kvm_vcpu *vcpu)
 {
 	return kvm_read_cr3(vcpu);
 }
 
-static inline unsigned long kvm_mmu_get_guest_pgd(struct kvm_vcpu *vcpu,
+static inline x86_reg_t kvm_mmu_get_guest_pgd(struct kvm_vcpu *vcpu,
 						  struct kvm_mmu *mmu)
 {
 	if (IS_ENABLED(CONFIG_MITIGATION_RETPOLINE) && mmu->get_guest_pgd == get_guest_cr3)
@@ -4549,7 +4549,7 @@ static bool kvm_arch_setup_async_pf(struct kvm_vcpu *vcpu,
 	arch.error_code = fault->error_code;
 	arch.direct_map = vcpu->arch.mmu->root_role.direct;
 	if (arch.direct_map)
-		arch.cr3 = (unsigned long)INVALID_GPA;
+		arch.cr3 = (x86_reg_t)INVALID_GPA;
 	else
 		arch.cr3 = kvm_mmu_get_guest_pgd(vcpu, vcpu->arch.mmu);
 
@@ -5898,8 +5898,8 @@ static void kvm_init_shadow_mmu(struct kvm_vcpu *vcpu,
 	shadow_mmu_init_context(vcpu, context, cpu_role, root_role);
 }
 
-void kvm_init_shadow_npt_mmu(struct kvm_vcpu *vcpu, unsigned long cr0,
-			     unsigned long cr4, u64 efer, gpa_t nested_cr3)
+void kvm_init_shadow_npt_mmu(struct kvm_vcpu *vcpu, x86_reg_t cr0,
+			     x86_reg_t cr4, u64 efer, gpa_t nested_cr3)
 {
 	struct kvm_mmu *context = &vcpu->arch.guest_mmu;
 	struct kvm_mmu_role_regs regs = {

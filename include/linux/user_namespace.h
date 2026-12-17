@@ -153,7 +153,7 @@ bool dec_rlimit_ucounts(struct ucounts *ucounts, enum rlimit_type type, long v);
 long inc_rlimit_get_ucounts(struct ucounts *ucounts, enum rlimit_type type,
 			    bool override_rlimit);
 void dec_rlimit_put_ucounts(struct ucounts *ucounts, enum rlimit_type type);
-bool is_rlimit_overlimit(struct ucounts *ucounts, enum rlimit_type type, unsigned long max);
+bool is_rlimit_overlimit(struct ucounts *ucounts, enum rlimit_type type, __kernel_ulong_t max);
 
 static inline long get_userns_rlimit_max(struct user_namespace *ns, enum rlimit_type type)
 {
@@ -161,7 +161,7 @@ static inline long get_userns_rlimit_max(struct user_namespace *ns, enum rlimit_
 }
 
 static inline void set_userns_rlimit_max(struct user_namespace *ns,
-		enum rlimit_type type, unsigned long max)
+		enum rlimit_type type, __kernel_ulong_t max)
 {
 	ns->rlimit_max[type] = max <= LONG_MAX ? max : LONG_MAX;
 }

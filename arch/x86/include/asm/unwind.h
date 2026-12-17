@@ -22,7 +22,7 @@ struct unwind_state {
 	bool error;
 #if defined(CONFIG_UNWINDER_ORC)
 	bool signal, full_regs;
-	unsigned long sp, bp, ip;
+	x86_reg_t sp, bp, ip;
 	struct pt_regs *regs, *prev_regs;
 #elif defined(CONFIG_UNWINDER_FRAME_POINTER)
 	bool got_irq;
@@ -32,18 +32,18 @@ struct unwind_state {
 	 * valid BP. When looking for the next frame, use this instead of the
 	 * non-existent saved BP.
 	 */
-	unsigned long *next_bp;
+	x86_reg_t *next_bp;
 	struct pt_regs *regs;
 #else
-	unsigned long *sp;
+	x86_reg_t *sp;
 #endif
 };
 
 void __unwind_start(struct unwind_state *state, struct task_struct *task,
-		    struct pt_regs *regs, unsigned long *first_frame);
+		    struct pt_regs *regs, x86_reg_t *first_frame);
 bool unwind_next_frame(struct unwind_state *state);
 unsigned long unwind_get_return_address(struct unwind_state *state);
-unsigned long *unwind_get_return_address_ptr(struct unwind_state *state);
+x86_reg_t *unwind_get_return_address_ptr(struct unwind_state *state);
 
 static inline bool unwind_done(struct unwind_state *state)
 {
@@ -57,7 +57,7 @@ static inline bool unwind_error(struct unwind_state *state)
 
 static inline
 void unwind_start(struct unwind_state *state, struct task_struct *task,
-		  struct pt_regs *regs, unsigned long *first_frame)
+		  struct pt_regs *regs, x86_reg_t *first_frame)
 {
 	first_frame = first_frame ? : get_stack_pointer(task, regs);
 
@@ -105,7 +105,7 @@ void unwind_module_init(struct module *mod, void *orc_ip, size_t orc_ip_size,
 
 static inline
 unsigned long unwind_recover_rethook(struct unwind_state *state,
-				     unsigned long addr, unsigned long *addr_p)
+				     unsigned long addr, x86_reg_t *addr_p)
 {
 #ifdef CONFIG_RETHOOK
 	if (is_rethook_trampoline(addr))
@@ -118,7 +118,7 @@ unsigned long unwind_recover_rethook(struct unwind_state *state,
 /* Recover the return address modified by rethook and ftrace_graph. */
 static inline
 unsigned long unwind_recover_ret_addr(struct unwind_state *state,
-				     unsigned long addr, unsigned long *addr_p)
+				     unsigned long addr, x86_reg_t *addr_p)
 {
 	unsigned long ret;
 

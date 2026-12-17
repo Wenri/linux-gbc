@@ -306,9 +306,9 @@ static int uprobe_init_insn(struct arch_uprobe *auprobe, struct insn *insn)
 #ifdef CONFIG_X86_64
 
 struct uretprobe_syscall_args {
-	unsigned long r11;
-	unsigned long cx;
-	unsigned long ax;
+	x86_reg_t r11;
+	x86_reg_t cx;
+	x86_reg_t ax;
 };
 
 asm (
@@ -577,7 +577,7 @@ static void riprel_analyze(struct arch_uprobe *auprobe, struct insn *insn)
 	*cursor = 0x80 | (reg << 3) | reg2;
 }
 
-static inline unsigned long *
+static inline x86_reg_t *
 scratch_reg(struct arch_uprobe *auprobe, struct pt_regs *regs)
 {
 	if (auprobe->defparam.fixups & UPROBE_FIX_RIP_SI)
@@ -595,7 +595,7 @@ static void riprel_pre_xol(struct arch_uprobe *auprobe, struct pt_regs *regs)
 {
 	if (auprobe->defparam.fixups & UPROBE_FIX_RIP_MASK) {
 		struct uprobe_task *utask = current->utask;
-		unsigned long *sr = scratch_reg(auprobe, regs);
+		x86_reg_t *sr = scratch_reg(auprobe, regs);
 
 		utask->autask.saved_scratch_register = *sr;
 		*sr = utask->vaddr + auprobe->defparam.ilen;
@@ -606,7 +606,7 @@ static void riprel_post_xol(struct arch_uprobe *auprobe, struct pt_regs *regs)
 {
 	if (auprobe->defparam.fixups & UPROBE_FIX_RIP_MASK) {
 		struct uprobe_task *utask = current->utask;
-		unsigned long *sr = scratch_reg(auprobe, regs);
+		x86_reg_t *sr = scratch_reg(auprobe, regs);
 
 		*sr = utask->autask.saved_scratch_register;
 	}
@@ -726,7 +726,7 @@ static bool __in_uprobe_trampoline(struct mm_struct *mm, unsigned long ip)
 	return vma && vma_is_special_mapping(vma, &tramp_mapping);
 }
 
-static bool in_uprobe_trampoline(unsigned long ip)
+static bool in_uprobe_trampoline(x86_reg_t ip)
 {
 	struct mm_struct *mm = current->mm;
 	bool found, retry = true;
@@ -753,10 +753,10 @@ static bool in_uprobe_trampoline(unsigned long ip)
  * cx, r11 and ax.
  */
 struct uprobe_syscall_args {
-	unsigned long ax;
-	unsigned long r11;
-	unsigned long cx;
-	unsigned long retaddr;
+	x86_reg_t ax;
+	x86_reg_t r11;
+	x86_reg_t cx;
+	x86_reg_t retaddr;
 };
 
 SYSCALL_DEFINE0(uprobe)
@@ -1285,9 +1285,9 @@ static int default_pre_xol_op(struct arch_uprobe *auprobe, struct pt_regs *regs)
 	return 0;
 }
 
-static int emulate_push_stack(struct pt_regs *regs, unsigned long val)
+static int emulate_push_stack(struct pt_regs *regs, x86_reg_t val)
 {
-	unsigned long new_sp = regs->sp - sizeof_long(regs);
+	x86_reg_t new_sp = regs->sp - sizeof_long(regs);
 
 	if (copy_to_user((void __user *)new_sp, &val, sizeof_long(regs)))
 		return -EFAULT;
@@ -1405,7 +1405,7 @@ static bool check_jmp_cond(struct arch_uprobe *auprobe, struct pt_regs *regs)
 
 static bool branch_emulate_op(struct arch_uprobe *auprobe, struct pt_regs *regs)
 {
-	unsigned long new_ip = regs->ip += auprobe->branch.ilen;
+	x86_reg_t new_ip = regs->ip += auprobe->branch.ilen;
 	unsigned long offs = (long)auprobe->branch.offs;
 
 	if (branch_is_call(auprobe)) {
@@ -1434,7 +1434,7 @@ static bool branch_emulate_op(struct arch_uprobe *auprobe, struct pt_regs *regs)
 
 static bool push_emulate_op(struct arch_uprobe *auprobe, struct pt_regs *regs)
 {
-	unsigned long *src_ptr = (void *)regs + auprobe->push.reg_offset;
+	x86_reg_t *src_ptr = (void *)regs + auprobe->push.reg_offset;
 
 	if (emulate_push_stack(regs, *src_ptr))
 		return false;

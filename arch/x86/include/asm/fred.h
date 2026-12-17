@@ -43,8 +43,8 @@
 
 struct fred_info {
 	/* Event data: CR2, DR6, ... */
-	unsigned long edata;
-	unsigned long resv;
+	x86_reg_t edata;
+	x86_reg_t resv;
 };
 
 /* Full format of the FRED stack frame */
@@ -58,7 +58,7 @@ static __always_inline struct fred_info *fred_info(struct pt_regs *regs)
 	return &container_of(regs, struct fred_frame, regs)->info;
 }
 
-static __always_inline unsigned long fred_event_data(struct pt_regs *regs)
+static __always_inline x86_reg_t fred_event_data(struct pt_regs *regs)
 {
 	return fred_info(regs)->edata;
 }
@@ -106,7 +106,7 @@ static __always_inline void fred_update_rsp0(void)
 	}
 }
 #else /* CONFIG_X86_FRED */
-static __always_inline unsigned long fred_event_data(struct pt_regs *regs) { return 0; }
+static __always_inline x86_reg_t fred_event_data(struct pt_regs *regs) { return 0; }
 static inline void cpu_init_fred_exceptions(void) { }
 static inline void cpu_init_fred_rsps(void) { }
 static inline void fred_complete_exception_setup(void) { }

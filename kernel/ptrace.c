@@ -928,7 +928,7 @@ static unsigned long
 ptrace_get_syscall_info_entry(struct task_struct *child, struct pt_regs *regs,
 			      struct ptrace_syscall_info *info)
 {
-	unsigned long args[ARRAY_SIZE(info->entry.args)];
+	__kernel_ulong_t args[ARRAY_SIZE(info->entry.args)];
 	int i;
 
 	info->entry.nr = syscall_get_nr(child, regs);
@@ -1034,7 +1034,7 @@ static int
 ptrace_set_syscall_info_entry(struct task_struct *child, struct pt_regs *regs,
 			      struct ptrace_syscall_info *info)
 {
-	unsigned long args[ARRAY_SIZE(info->entry.args)];
+	__kernel_ulong_t args[ARRAY_SIZE(info->entry.args)];
 	int nr = info->entry.nr;
 	int i;
 
@@ -1085,7 +1085,7 @@ static int
 ptrace_set_syscall_info_exit(struct task_struct *child, struct pt_regs *regs,
 			     struct ptrace_syscall_info *info)
 {
-	long rval = info->exit.rval;
+	__kernel_long_t rval = info->exit.rval;
 
 	/*
 	 * Check that the return value specified in info->exit.rval
@@ -1144,13 +1144,13 @@ ptrace_set_syscall_info(struct task_struct *child, unsigned long user_size,
 #endif /* CONFIG_HAVE_ARCH_TRACEHOOK */
 
 int ptrace_request(struct task_struct *child, long request,
-		   unsigned long addr, unsigned long data)
+		   unsigned long addr, __kernel_ulong_t data)
 {
 	bool seized = child->ptrace & PT_SEIZED;
 	int ret = -EIO;
 	kernel_siginfo_t siginfo, *si;
 	void __user *datavp = (void __user *) data;
-	unsigned long __user *datalp = datavp;
+	__kernel_ulong_t __user *datalp = datavp;
 	unsigned long flags;
 
 	switch (request) {
@@ -1438,9 +1438,9 @@ SYSCALL_DEFINE4(ptrace, long, request, long, pid, unsigned long, addr,
 }
 
 int generic_ptrace_peekdata(struct task_struct *tsk, unsigned long addr,
-			    unsigned long data)
+			    __kernel_ulong_t data)
 {
-	unsigned long tmp;
+	__kernel_ulong_t tmp;
 	int copied;
 
 	copied = ptrace_access_vm(tsk, addr, &tmp, sizeof(tmp), FOLL_FORCE);
@@ -1450,7 +1450,7 @@ int generic_ptrace_peekdata(struct task_struct *tsk, unsigned long addr,
 }
 
 int generic_ptrace_pokedata(struct task_struct *tsk, unsigned long addr,
-			    unsigned long data)
+			    __kernel_ulong_t data)
 {
 	int copied;
 

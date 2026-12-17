@@ -1072,7 +1072,7 @@ static inline void vma_flags_clear_all(vma_flags_t *flags)
  * caller must account for this.
  */
 static __always_inline void vma_flags_overwrite_word(vma_flags_t *flags,
-		unsigned long value)
+		vm_flags_t value)
 {
 	unsigned long *bitmap = flags->__vma_flags;
 
@@ -1086,7 +1086,7 @@ static __always_inline void vma_flags_overwrite_word(vma_flags_t *flags,
  * caller must account for this.
  */
 static __always_inline void vma_flags_overwrite_word_once(vma_flags_t *flags,
-		unsigned long value)
+		vm_flags_t value)
 {
 	unsigned long *bitmap = flags->__vma_flags;
 
@@ -1095,7 +1095,7 @@ static __always_inline void vma_flags_overwrite_word_once(vma_flags_t *flags,
 
 /* Update the first system word of VMA flags setting bits, non-atomically. */
 static __always_inline void vma_flags_set_word(vma_flags_t *flags,
-		unsigned long value)
+		vm_flags_t value)
 {
 	unsigned long *bitmap = flags->__vma_flags;
 
@@ -1104,7 +1104,7 @@ static __always_inline void vma_flags_set_word(vma_flags_t *flags,
 
 /* Update the first system word of VMA flags clearing bits, non-atomically. */
 static __always_inline void vma_flags_clear_word(vma_flags_t *flags,
-		unsigned long value)
+		vm_flags_t value)
 {
 	unsigned long *bitmap = flags->__vma_flags;
 
@@ -1267,7 +1267,7 @@ struct mm_struct {
 		unsigned long start_brk, brk, start_stack;
 		unsigned long arg_start, arg_end, env_start, env_end;
 
-		unsigned long saved_auxv[AT_VECTOR_SIZE]; /* for /proc/PID/auxv */
+		__kernel_ulong_t saved_auxv[AT_VECTOR_SIZE]; /* for /proc/PID/auxv */
 
 #ifdef CONFIG_ARCH_HAS_ELF_CORE_EFLAGS
 		/* the ABI-related flags from the ELF header. Used for core dump */

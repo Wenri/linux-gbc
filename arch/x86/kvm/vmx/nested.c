@@ -424,7 +424,7 @@ static void nested_ept_inject_page_fault(struct kvm_vcpu *vcpu,
 {
 	struct vmcs12 *vmcs12 = get_vmcs12(vcpu);
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
-	unsigned long exit_qualification;
+	x86_reg_t exit_qualification;
 	u32 vm_exit_reason;
 
 	if (vmx->nested.pml_full) {
@@ -1222,7 +1222,7 @@ static bool nested_msr_store_list_has_msr(struct kvm_vcpu *vcpu, u32 msr_index)
  * Exit Qualification (for a VM-Entry consistency check VM-Exit) is assigned to
  * @entry_failure_code.
  */
-static int nested_vmx_load_cr3(struct kvm_vcpu *vcpu, unsigned long cr3,
+static int nested_vmx_load_cr3(struct kvm_vcpu *vcpu, x86_reg_t cr3,
 			       bool nested_ept, bool reload_pdptrs,
 			       enum vm_entry_failure_code *entry_failure_code)
 {
@@ -1686,7 +1686,7 @@ static void copy_shadow_to_vmcs12(struct vcpu_vmx *vmx)
 	struct vmcs *shadow_vmcs = vmx->vmcs01.shadow_vmcs;
 	struct vmcs12 *vmcs12 = get_vmcs12(&vmx->vcpu);
 	struct shadow_vmcs_field field;
-	unsigned long val;
+	x86_reg_t val;
 	int i;
 
 	if (WARN_ON(!shadow_vmcs))
@@ -1721,7 +1721,7 @@ static void copy_vmcs12_to_shadow(struct vcpu_vmx *vmx)
 	struct vmcs *shadow_vmcs = vmx->vmcs01.shadow_vmcs;
 	struct vmcs12 *vmcs12 = get_vmcs12(&vmx->vcpu);
 	struct shadow_vmcs_field field;
-	unsigned long val;
+	x86_reg_t val;
 	int i, q;
 
 	if (WARN_ON(!shadow_vmcs))
@@ -3949,7 +3949,7 @@ vmentry_failed:
  *     didn't necessarily allow them to be changed in GUEST_CR0 - and rather
  *     put them in vmcs02 CR0_READ_SHADOW. So take these bits from there.
  */
-static inline unsigned long
+static inline x86_reg_t
 vmcs12_guest_cr0(struct kvm_vcpu *vcpu, struct vmcs12 *vmcs12)
 {
 	return
@@ -3959,7 +3959,7 @@ vmcs12_guest_cr0(struct kvm_vcpu *vcpu, struct vmcs12 *vmcs12)
 			vcpu->arch.cr0_guest_owned_bits));
 }
 
-static inline unsigned long
+static inline x86_reg_t
 vmcs12_guest_cr4(struct kvm_vcpu *vcpu, struct vmcs12 *vmcs12)
 {
 	return
@@ -4083,7 +4083,7 @@ static void nested_vmx_inject_exception_vmexit(struct kvm_vcpu *vcpu)
 	struct kvm_queued_exception *ex = &vcpu->arch.exception_vmexit;
 	u32 intr_info = ex->vector | INTR_INFO_VALID_MASK;
 	struct vmcs12 *vmcs12 = get_vmcs12(vcpu);
-	unsigned long exit_qual;
+	x86_reg_t exit_qual;
 
 	if (ex->has_payload) {
 		exit_qual = ex->payload;
@@ -4144,7 +4144,7 @@ static void nested_vmx_inject_exception_vmexit(struct kvm_vcpu *vcpu)
  * from the emulator (because such #DBs are fault-like and thus don't trigger
  * actions that fire on instruction retire).
  */
-static unsigned long vmx_get_pending_dbg_trap(struct kvm_queued_exception *ex)
+static x86_reg_t vmx_get_pending_dbg_trap(struct kvm_queued_exception *ex)
 {
 	if (!ex->pending || ex->vector != DB_VECTOR)
 		return 0;
@@ -4173,7 +4173,7 @@ static bool vmx_is_low_priority_db_trap(struct kvm_queued_exception *ex)
  */
 static void nested_vmx_update_pending_dbg(struct kvm_vcpu *vcpu)
 {
-	unsigned long pending_dbg;
+	x86_reg_t pending_dbg;
 
 	pending_dbg = vmx_get_pending_dbg_trap(&vcpu->arch.exception);
 	if (pending_dbg)
@@ -4536,7 +4536,7 @@ static u32 vmx_get_preemption_timer_value(struct kvm_vcpu *vcpu)
 	return value >> VMX_MISC_EMULATED_PREEMPTION_TIMER_RATE;
 }
 
-static bool is_vmcs12_ext_field(unsigned long field)
+static bool is_vmcs12_ext_field(x86_reg_t field)
 {
 	switch (field) {
 	case GUEST_ES_SELECTOR:
@@ -4750,7 +4750,7 @@ static void sync_vmcs02_to_vmcs12(struct kvm_vcpu *vcpu, struct vmcs12 *vmcs12)
  */
 static void prepare_vmcs12(struct kvm_vcpu *vcpu, struct vmcs12 *vmcs12,
 			   u32 vm_exit_reason, u32 exit_intr_info,
-			   unsigned long exit_qualification, u32 exit_insn_len)
+			   x86_reg_t exit_qualification, u32 exit_insn_len)
 {
 	/* update exit information fields: */
 	vmcs12->vm_exit_reason = vm_exit_reason;
@@ -5079,7 +5079,7 @@ vmabort:
  * L2 was its real guest. Must only be called when in L2 (is_guest_mode())
  */
 void __nested_vmx_vmexit(struct kvm_vcpu *vcpu, u32 vm_exit_reason,
-			 u32 exit_intr_info, unsigned long exit_qualification,
+			 u32 exit_intr_info, x86_reg_t exit_qualification,
 			 u32 exit_insn_len)
 {
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
@@ -5249,7 +5249,7 @@ static void nested_vmx_triple_fault(struct kvm_vcpu *vcpu)
  * On success, returns 0. When the operand is invalid, returns 1 and throws
  * #UD, #GP, or #SS.
  */
-int get_vmx_mem_address(struct kvm_vcpu *vcpu, unsigned long exit_qualification,
+int get_vmx_mem_address(struct kvm_vcpu *vcpu, x86_reg_t exit_qualification,
 			u32 vmx_instruction_info, bool wr, int len, gva_t *ret)
 {
 	gva_t off;
@@ -5673,11 +5673,11 @@ static int handle_vmread(struct kvm_vcpu *vcpu)
 {
 	struct vmcs12 *vmcs12 = is_guest_mode(vcpu) ? get_shadow_vmcs12(vcpu)
 						    : get_vmcs12(vcpu);
-	unsigned long exit_qualification = vmx_get_exit_qual(vcpu);
+	x86_reg_t exit_qualification = vmx_get_exit_qual(vcpu);
 	u32 instr_info = vmcs_read32(VMX_INSTRUCTION_INFO);
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
 	struct x86_exception e;
-	unsigned long field;
+	x86_reg_t field;
 	u64 value;
 	gva_t gva = 0;
 	short offset;
@@ -5751,7 +5751,7 @@ static int handle_vmread(struct kvm_vcpu *vcpu)
 	return nested_vmx_succeed(vcpu);
 }
 
-static bool is_shadow_field_rw(unsigned long field)
+static bool is_shadow_field_rw(x86_reg_t field)
 {
 	switch (field) {
 #define SHADOW_FIELD_RW(x, y) case x:
@@ -5763,7 +5763,7 @@ static bool is_shadow_field_rw(unsigned long field)
 	return false;
 }
 
-static bool is_shadow_field_ro(unsigned long field)
+static bool is_shadow_field_ro(x86_reg_t field)
 {
 	switch (field) {
 #define SHADOW_FIELD_RO(x, y) case x:
@@ -5779,11 +5779,11 @@ static int handle_vmwrite(struct kvm_vcpu *vcpu)
 {
 	struct vmcs12 *vmcs12 = is_guest_mode(vcpu) ? get_shadow_vmcs12(vcpu)
 						    : get_vmcs12(vcpu);
-	unsigned long exit_qualification = vmx_get_exit_qual(vcpu);
+	x86_reg_t exit_qualification = vmx_get_exit_qual(vcpu);
 	u32 instr_info = vmcs_read32(VMX_INSTRUCTION_INFO);
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
 	struct x86_exception e;
-	unsigned long field;
+	x86_reg_t field;
 	short offset;
 	gva_t gva;
 	int len, r;
@@ -5968,7 +5968,7 @@ static int handle_vmptrld(struct kvm_vcpu *vcpu)
 /* Emulate the VMPTRST instruction */
 static int handle_vmptrst(struct kvm_vcpu *vcpu)
 {
-	unsigned long exit_qual = vmx_get_exit_qual(vcpu);
+	x86_reg_t exit_qual = vmx_get_exit_qual(vcpu);
 	u32 instr_info = vmcs_read32(VMX_INSTRUCTION_INFO);
 	gpa_t current_vmptr = to_vmx(vcpu)->nested.current_vmptr;
 	struct x86_exception e;
@@ -6078,7 +6078,7 @@ static int handle_invvpid(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
 	u32 vmx_instruction_info;
-	unsigned long type, types;
+	x86_reg_t type, types;
 	gva_t gva;
 	struct x86_exception e;
 	struct {
@@ -6289,7 +6289,7 @@ bool nested_vmx_check_io_bitmaps(struct kvm_vcpu *vcpu, unsigned int port,
 static bool nested_vmx_exit_handled_io(struct kvm_vcpu *vcpu,
 				       struct vmcs12 *vmcs12)
 {
-	unsigned long exit_qualification;
+	x86_reg_t exit_qualification;
 	unsigned short port;
 	int size;
 
@@ -6358,10 +6358,10 @@ static bool nested_vmx_exit_handled_msr(struct kvm_vcpu *vcpu,
 static bool nested_vmx_exit_handled_cr(struct kvm_vcpu *vcpu,
 	struct vmcs12 *vmcs12)
 {
-	unsigned long exit_qualification = vmx_get_exit_qual(vcpu);
+	x86_reg_t exit_qualification = vmx_get_exit_qual(vcpu);
 	int cr = exit_qualification & 15;
 	int reg;
-	unsigned long val;
+	x86_reg_t val;
 
 	switch ((exit_qualification >> 4) & 3) {
 	case 0: /* mov to cr */
@@ -6444,7 +6444,7 @@ static bool nested_vmx_exit_handled_vmcs_access(struct kvm_vcpu *vcpu,
 	struct vmcs12 *vmcs12, gpa_t bitmap)
 {
 	u32 vmx_instruction_info;
-	unsigned long field;
+	x86_reg_t field;
 	u8 b;
 
 	if (!nested_cpu_has_shadow_vmcs(vmcs12))
@@ -6709,7 +6709,7 @@ bool nested_vmx_reflect_vmexit(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
 	union vmx_exit_reason exit_reason = vmx->vt.exit_reason;
-	unsigned long exit_qual;
+	x86_reg_t exit_qual;
 	u32 exit_intr_info;
 
 	WARN_ON_ONCE(vcpu->arch.nested_run_pending);

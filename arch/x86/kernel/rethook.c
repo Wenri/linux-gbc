@@ -66,7 +66,7 @@ NOKPROBE_SYMBOL(arch_rethook_trampoline);
  */
 __used __visible void arch_rethook_trampoline_callback(struct pt_regs *regs)
 {
-	unsigned long *frame_pointer;
+	x86_reg_t *frame_pointer;
 
 	/* fixup registers */
 	regs->cs = __KERNEL_CS;
@@ -89,7 +89,7 @@ __used __visible void arch_rethook_trampoline_callback(struct pt_regs *regs)
 	 * Copy FLAGS to 'pt_regs::ss' so that arch_rethook_trapmoline()
 	 * can do RET right after POPF.
 	 */
-	*(unsigned long *)&regs->ss = regs->flags;
+	*(x86_reg_t *)&regs->ss = regs->flags;
 }
 NOKPROBE_SYMBOL(arch_rethook_trampoline_callback);
 
@@ -107,7 +107,7 @@ STACK_FRAME_NON_STANDARD_FP(arch_rethook_trampoline);
 void arch_rethook_fixup_return(struct pt_regs *regs,
 			       unsigned long correct_ret_addr)
 {
-	unsigned long *frame_pointer = (void *)(regs + 1);
+	x86_reg_t *frame_pointer = (void *)(regs + 1);
 
 	/* Replace fake return address with real one. */
 	*frame_pointer = correct_ret_addr;

@@ -106,23 +106,23 @@ struct pt_regs {
 	 * kernel entry unless syscall needs a complete, fully filled
 	 * "struct pt_regs".
 	 */
-	unsigned long r15;
-	unsigned long r14;
-	unsigned long r13;
-	unsigned long r12;
-	unsigned long bp;
-	unsigned long bx;
+	x86_reg_t r15;
+	x86_reg_t r14;
+	x86_reg_t r13;
+	x86_reg_t r12;
+	x86_reg_t bp;
+	x86_reg_t bx;
 
 	/* These regs are callee-clobbered. Always saved on kernel entry. */
-	unsigned long r11;
-	unsigned long r10;
-	unsigned long r9;
-	unsigned long r8;
-	unsigned long ax;
-	unsigned long cx;
-	unsigned long dx;
-	unsigned long si;
-	unsigned long di;
+	x86_reg_t r11;
+	x86_reg_t r10;
+	x86_reg_t r9;
+	x86_reg_t r8;
+	x86_reg_t ax;
+	x86_reg_t cx;
+	x86_reg_t dx;
+	x86_reg_t si;
+	x86_reg_t di;
 
 	/*
 	 * orig_ax is used on entry for:
@@ -136,10 +136,10 @@ struct pt_regs {
 	 *   2) The return frame for ERET[US] starts here, but
 	 *      the content of orig_ax is ignored.
 	 */
-	unsigned long orig_ax;
+	x86_reg_t orig_ax;
 
 	/* The IRETQ return frame starts here */
-	unsigned long ip;
+	x86_reg_t ip;
 
 	union {
 		/* CS selector */
@@ -150,8 +150,8 @@ struct pt_regs {
 		struct fred_cs	fred_cs;
 	};
 
-	unsigned long flags;
-	unsigned long sp;
+	x86_reg_t flags;
+	x86_reg_t sp;
 
 	union {
 		/* SS selector */
@@ -187,12 +187,12 @@ convert_ip_to_linear(struct task_struct *child, struct pt_regs *regs);
 extern void send_sigtrap(struct pt_regs *regs, int error_code, int si_code);
 
 
-static __always_inline unsigned long regs_return_value(struct pt_regs *regs)
+static __always_inline x86_reg_t regs_return_value(struct pt_regs *regs)
 {
 	return regs->ax;
 }
 
-static __always_inline void regs_set_return_value(struct pt_regs *regs, unsigned long rc)
+static __always_inline void regs_set_return_value(struct pt_regs *regs, x86_reg_t rc)
 {
 	regs->ax = rc;
 }
@@ -328,7 +328,7 @@ extern const char *regs_query_register_name(unsigned int offset);
  * offset of the register in struct pt_regs address which specified by @regs.
  * If @offset is bigger than MAX_REG_OFFSET, this returns 0.
  */
-static inline unsigned long regs_get_register(struct pt_regs *regs,
+static inline x86_reg_t regs_get_register(struct pt_regs *regs,
 					      unsigned int offset)
 {
 	if (unlikely(offset > MAX_REG_OFFSET))
@@ -345,7 +345,7 @@ static inline unsigned long regs_get_register(struct pt_regs *regs,
 
 	}
 #endif
-	return *(unsigned long *)((unsigned long)regs + offset);
+	return *(x86_reg_t *)((unsigned long)regs + offset);
 }
 
 /**
@@ -371,7 +371,7 @@ static inline int regs_within_kernel_stack(struct pt_regs *regs,
  * kernel stack which is specified by @regs. If the @n th entry is NOT in
  * the kernel stack, this returns NULL.
  */
-static inline unsigned long *regs_get_kernel_stack_nth_addr(struct pt_regs *regs, unsigned int n)
+static inline x86_reg_t *regs_get_kernel_stack_nth_addr(struct pt_regs *regs, unsigned int n)
 {
 	unsigned long *addr = (unsigned long *)regs->sp;
 
@@ -394,11 +394,11 @@ extern long copy_from_kernel_nofault(void *dst, const void *src, size_t size);
  * is specified by @regs. If the @n th entry is NOT in the kernel stack
  * this returns 0.
  */
-static inline unsigned long regs_get_kernel_stack_nth(struct pt_regs *regs,
+static inline x86_reg_t regs_get_kernel_stack_nth(struct pt_regs *regs,
 						      unsigned int n)
 {
-	unsigned long *addr;
-	unsigned long val;
+	x86_reg_t *addr;
+	x86_reg_t val;
 	long ret;
 
 	addr = regs_get_kernel_stack_nth_addr(regs, n);
@@ -421,7 +421,7 @@ static inline unsigned long regs_get_kernel_stack_nth(struct pt_regs *regs,
  * This is expected to be called from kprobes or ftrace with regs
  * where the top of stack is the return address.
  */
-static inline unsigned long regs_get_kernel_argument(struct pt_regs *regs,
+static inline x86_reg_t regs_get_kernel_argument(struct pt_regs *regs,
 						     unsigned int n)
 {
 	static const unsigned int argument_offs[] = {

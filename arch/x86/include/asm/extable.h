@@ -36,7 +36,7 @@ struct pt_regs;
 	} while (0)
 
 extern int fixup_exception(struct pt_regs *regs, int trapnr,
-			   unsigned long error_code, unsigned long fault_addr);
+			   unsigned long error_code, x86_reg_t fault_addr);
 extern int ex_get_fixup_type(unsigned long ip);
 extern void early_fixup_exception(struct pt_regs *regs, int trapnr);
 

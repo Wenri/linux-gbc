@@ -249,7 +249,7 @@ static void populate_seccomp_data(struct seccomp_data *sd)
 	 */
 	struct task_struct *task = current;
 	struct pt_regs *regs = task_pt_regs(task);
-	unsigned long args[6];
+	__kernel_ulong_t args[6];
 
 	sd->nr = syscall_get_nr(task, regs);
 	sd->arch = syscall_get_arch(task);

@@ -256,7 +256,7 @@ int inode_newsize_ok(const struct inode *inode, loff_t offset)
 	if (offset < 0)
 		return -EINVAL;
 	if (inode->i_size < offset) {
-		unsigned long limit;
+		__kernel_ulong_t limit;
 
 		limit = rlimit(RLIMIT_FSIZE);
 		if (limit != RLIM_INFINITY && offset > limit)

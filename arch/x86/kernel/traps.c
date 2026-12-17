@@ -1069,7 +1069,7 @@ asmlinkage __visible noinstr struct pt_regs *vc_switch_off_ist(struct pt_regs *r
 	 * use the fall-back stack instead in this case.
 	 */
 	sp    = regs->sp;
-	stack = (unsigned long *)sp;
+	stack = (x86_reg_t *)sp;
 
 	if (!get_stack_info_noinstr(stack, current, &info) || info.type == STACK_TYPE_ENTRY ||
 	    info.type > STACK_TYPE_EXCEPTION_LAST)

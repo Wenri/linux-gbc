@@ -40,7 +40,7 @@ struct vcpu_vt {
 
 	union vmx_exit_reason exit_reason;
 
-	unsigned long	exit_qualification;
+	x86_reg_t	exit_qualification;
 	u32		exit_intr_info;
 
 	/*
@@ -82,7 +82,7 @@ static inline bool vt_is_tdx_private_gpa(struct kvm *kvm, gpa_t gpa)
 }
 
 static inline int __vmx_handle_ept_violation(struct kvm_vcpu *vcpu, gpa_t gpa,
-					     unsigned long exit_qualification)
+					     x86_reg_t exit_qualification)
 {
 	u64 error_code;
 
@@ -177,7 +177,7 @@ static inline void __vmx_deliver_posted_interrupt(struct kvm_vcpu *vcpu,
 }
 
 static inline int __vt_handle_notify(struct kvm_vcpu *vcpu,
-				     unsigned long exit_qual)
+				     x86_reg_t exit_qual)
 {
 	bool context_invalid = exit_qual & NOTIFY_VM_CONTEXT_INVALID;
 

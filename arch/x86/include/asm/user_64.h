@@ -67,33 +67,33 @@ struct user_i387_struct {
  * Segment register layout in coredumps.
  */
 struct user_regs_struct {
-	unsigned long	r15;
-	unsigned long	r14;
-	unsigned long	r13;
-	unsigned long	r12;
-	unsigned long	bp;
-	unsigned long	bx;
-	unsigned long	r11;
-	unsigned long	r10;
-	unsigned long	r9;
-	unsigned long	r8;
-	unsigned long	ax;
-	unsigned long	cx;
-	unsigned long	dx;
-	unsigned long	si;
-	unsigned long	di;
-	unsigned long	orig_ax;
-	unsigned long	ip;
-	unsigned long	cs;
-	unsigned long	flags;
-	unsigned long	sp;
-	unsigned long	ss;
-	unsigned long	fs_base;
-	unsigned long	gs_base;
-	unsigned long	ds;
-	unsigned long	es;
-	unsigned long	fs;
-	unsigned long	gs;
+	x86_reg_t	r15;
+	x86_reg_t	r14;
+	x86_reg_t	r13;
+	x86_reg_t	r12;
+	x86_reg_t	bp;
+	x86_reg_t	bx;
+	x86_reg_t	r11;
+	x86_reg_t	r10;
+	x86_reg_t	r9;
+	x86_reg_t	r8;
+	x86_reg_t	ax;
+	x86_reg_t	cx;
+	x86_reg_t	dx;
+	x86_reg_t	si;
+	x86_reg_t	di;
+	x86_reg_t	orig_ax;
+	x86_reg_t	ip;
+	x86_reg_t	cs;
+	x86_reg_t	flags;
+	x86_reg_t	sp;
+	x86_reg_t	ss;
+	x86_reg_t	fs_base;
+	x86_reg_t	gs_base;
+	x86_reg_t	ds;
+	x86_reg_t	es;
+	x86_reg_t	fs;
+	x86_reg_t	gs;
 };
 
 /* When the kernel dumps core, it starts by dumping the user struct -
@@ -113,22 +113,22 @@ struct user {
   unsigned long int u_tsize;	/* Text segment size (pages). */
   unsigned long int u_dsize;	/* Data segment size (pages). */
   unsigned long int u_ssize;	/* Stack segment size (pages). */
-  unsigned long start_code;     /* Starting virtual address of text. */
-  unsigned long start_stack;	/* Starting virtual address of stack area.
+  x86_reg_t start_code;     /* Starting virtual address of text. */
+  x86_reg_t start_stack;	/* Starting virtual address of stack area.
 				   This is actually the bottom of the stack,
 				   the top of the stack is always found in the
 				   esp register.  */
   long int signal;		/* Signal that caused the core dump. */
   int reserved;			/* No longer used */
   int pad1;
-  unsigned long u_ar0;		/* Used by gdb to help find the values for */
+  x86_reg_t u_ar0;		/* Used by gdb to help find the values for */
 				/* the registers. */
   struct user_i387_struct *u_fpstate;	/* Math Co-processor pointer. */
   unsigned long magic;		/* To uniquely identify a core file */
   char u_comm[32];		/* User command that was responsible */
-  unsigned long u_debugreg[8];
-  unsigned long error_code; /* CPU error code or 0 */
-  unsigned long fault_address; /* CR3 or 0 */
+  x86_reg_t u_debugreg[8];
+  x86_reg_t error_code; /* CPU error code or 0 */
+  x86_reg_t fault_address; /* CR3 or 0 */
 };
 
 #endif /* _ASM_X86_USER_64_H */

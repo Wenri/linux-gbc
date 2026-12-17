@@ -16,7 +16,7 @@
 extern inline unsigned long native_save_fl(void);
 extern __always_inline unsigned long native_save_fl(void)
 {
-	unsigned long flags;
+	x86_reg_t flags;
 
 	/*
 	 * "=rm" is safe here, because "pop" adjusts the stack before

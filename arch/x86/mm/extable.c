@@ -13,15 +13,15 @@
 #include <asm/insn-eval.h>
 #include <asm/sgx.h>
 
-static inline unsigned long *pt_regs_nr(struct pt_regs *regs, int nr)
+static inline x86_reg_t *pt_regs_nr(struct pt_regs *regs, int nr)
 {
 	int reg_offset = pt_regs_offset(regs, nr);
-	static unsigned long __dummy;
+	static x86_reg_t __dummy;
 
 	if (WARN_ON_ONCE(reg_offset < 0))
 		return &__dummy;
 
-	return (unsigned long *)((unsigned long)regs + reg_offset);
+	return (x86_reg_t *)((unsigned long)regs + reg_offset);
 }
 
 static inline unsigned long
@@ -56,12 +56,12 @@ static bool ex_handler_default(const struct exception_table_entry *e,
  */
 static bool ex_handler_zeropad(const struct exception_table_entry *e,
 			       struct pt_regs *regs,
-			       unsigned long fault_addr)
+			       x86_reg_t fault_addr)
 {
 	struct insn insn;
 	const unsigned long mask = sizeof(long) - 1;
 	unsigned long offset, addr, next_ip, len;
-	unsigned long *reg;
+	x86_reg_t *reg;
 
 	next_ip = ex_fixup_addr(e);
 	len = next_ip - regs->ip;
@@ -139,7 +139,7 @@ static bool ex_handler_fprestore(const struct exception_table_entry *fixup,
  * which means that we can do access_ok() by just checking the sign
  * of the pointer for the common case of having a small access size.
  */
-static bool gp_fault_address_ok(unsigned long fault_address)
+static bool gp_fault_address_ok(x86_reg_t fault_address)
 {
 #ifdef CONFIG_X86_64
 	/* Is it in the "user space" part of the non-canonical space? */
@@ -156,7 +156,7 @@ static bool gp_fault_address_ok(unsigned long fault_address)
 
 static bool ex_handler_uaccess(const struct exception_table_entry *fixup,
 			       struct pt_regs *regs, int trapnr,
-			       unsigned long fault_address)
+			       x86_reg_t fault_address)
 {
 	WARN_ONCE(trapnr == X86_TRAP_GP && !gp_fault_address_ok(fault_address),
 		"General protection fault in user access. Non-canonical address?");
@@ -209,7 +209,7 @@ static bool ex_handler_imm_reg(const struct exception_table_entry *fixup,
 
 static bool ex_handler_ucopy_len(const struct exception_table_entry *fixup,
 				  struct pt_regs *regs, int trapnr,
-				  unsigned long fault_address,
+				  x86_reg_t fault_address,
 				  int reg, int imm)
 {
 	regs->cx = imm * regs->cx + *pt_regs_nr(regs, reg);
@@ -297,7 +297,7 @@ int ex_get_fixup_type(unsigned long ip)
 }
 
 int fixup_exception(struct pt_regs *regs, int trapnr, unsigned long error_code,
-		    unsigned long fault_addr)
+		    x86_reg_t fault_addr)
 {
 	const struct exception_table_entry *e;
 	int type, reg, imm;

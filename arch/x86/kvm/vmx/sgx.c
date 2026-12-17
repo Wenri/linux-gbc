@@ -21,7 +21,7 @@ static u64 sgx_pubkey_hash[4] __ro_after_init;
  * ENCLS's memory operands use a fixed segment (DS) and a fixed
  * address size based on the mode.  Related prefixes are ignored.
  */
-static int sgx_get_encls_gva(struct kvm_vcpu *vcpu, unsigned long offset,
+static int sgx_get_encls_gva(struct kvm_vcpu *vcpu, gva_t offset,
 			     int size, int alignment, gva_t *gva)
 {
 	struct kvm_segment s;

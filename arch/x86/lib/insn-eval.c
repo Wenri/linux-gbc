@@ -889,7 +889,7 @@ int insn_get_modrm_reg_off(struct insn *insn, struct pt_regs *regs)
  * The register indicated by the reg part of the ModRM byte.
  * The register is obtained as a pointer within pt_regs.
  */
-unsigned long *insn_get_modrm_reg_ptr(struct insn *insn, struct pt_regs *regs)
+x86_reg_t *insn_get_modrm_reg_ptr(struct insn *insn, struct pt_regs *regs)
 {
 	int offset;
 

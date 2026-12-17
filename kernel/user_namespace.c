@@ -69,9 +69,9 @@ static void set_cred_user_ns(struct cred *cred, struct user_namespace *user_ns)
 	cred->user_ns = user_ns;
 }
 
-static unsigned long enforced_nproc_rlimit(void)
+static __kernel_ulong_t enforced_nproc_rlimit(void)
 {
-	unsigned long limit = RLIM_INFINITY;
+	__kernel_ulong_t limit = RLIM_INFINITY;
 
 	/* Is RLIMIT_NPROC currently enforced? */
 	if (!uid_eq(current_uid(), GLOBAL_ROOT_UID) ||

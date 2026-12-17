@@ -163,9 +163,9 @@ enum which_selector {
  * It is not used on Xen paravirt. When paravirt support is needed, it
  * needs to be renamed with native_ prefix.
  */
-static noinstr unsigned long __rdgsbase_inactive(void)
+static noinstr x86_reg_t __rdgsbase_inactive(void)
 {
-	unsigned long gsbase;
+	x86_reg_t gsbase;
 
 	lockdep_assert_irqs_disabled();
 
@@ -212,7 +212,7 @@ static noinstr unsigned long __rdgsbase_inactive(void)
  * It is not used on Xen paravirt. When paravirt support is needed, it
  * needs to be renamed with native_ prefix.
  */
-static noinstr void __wrgsbase_inactive(unsigned long gsbase)
+static noinstr void __wrgsbase_inactive(x86_reg_t gsbase)
 {
 	lockdep_assert_irqs_disabled();
 
@@ -316,9 +316,9 @@ static __always_inline void loadseg(enum which_selector which,
 }
 
 static __always_inline void load_seg_legacy(unsigned short prev_index,
-					    unsigned long prev_base,
+					    x86_reg_t prev_base,
 					    unsigned short next_index,
-					    unsigned long next_base,
+					    x86_reg_t next_base,
 					    enum which_selector which)
 {
 	if (likely(next_index <= 3)) {
@@ -409,11 +409,11 @@ static __always_inline void x86_fsgsbase_load(struct thread_struct *prev,
 	}
 }
 
-unsigned long x86_fsgsbase_read_task(struct task_struct *task,
+x86_reg_t x86_fsgsbase_read_task(struct task_struct *task,
 				     unsigned short selector)
 {
 	unsigned short idx = selector >> 3;
-	unsigned long base;
+	x86_reg_t base;
 
 	if (likely((selector & SEGMENT_TI_MASK) == 0)) {
 		if (unlikely(idx >= GDT_ENTRIES))
@@ -452,9 +452,9 @@ unsigned long x86_fsgsbase_read_task(struct task_struct *task,
 	return base;
 }
 
-unsigned long x86_gsbase_read_cpu_inactive(void)
+x86_reg_t x86_gsbase_read_cpu_inactive(void)
 {
-	unsigned long gsbase;
+	x86_reg_t gsbase;
 
 	if (boot_cpu_has(X86_FEATURE_FSGSBASE)) {
 		unsigned long flags;
@@ -469,7 +469,7 @@ unsigned long x86_gsbase_read_cpu_inactive(void)
 	return gsbase;
 }
 
-void x86_gsbase_write_cpu_inactive(unsigned long gsbase)
+void x86_gsbase_write_cpu_inactive(x86_reg_t gsbase)
 {
 	if (boot_cpu_has(X86_FEATURE_FSGSBASE)) {
 		unsigned long flags;
@@ -482,9 +482,9 @@ void x86_gsbase_write_cpu_inactive(unsigned long gsbase)
 	}
 }
 
-unsigned long x86_fsbase_read_task(struct task_struct *task)
+x86_reg_t x86_fsbase_read_task(struct task_struct *task)
 {
-	unsigned long fsbase;
+	x86_reg_t fsbase;
 
 	if (task == current)
 		fsbase = x86_fsbase_read_cpu();
@@ -497,9 +497,9 @@ unsigned long x86_fsbase_read_task(struct task_struct *task)
 	return fsbase;
 }
 
-unsigned long x86_gsbase_read_task(struct task_struct *task)
+x86_reg_t x86_gsbase_read_task(struct task_struct *task)
 {
-	unsigned long gsbase;
+	x86_reg_t gsbase;
 
 	if (task == current)
 		gsbase = x86_gsbase_read_cpu_inactive();
@@ -512,14 +512,14 @@ unsigned long x86_gsbase_read_task(struct task_struct *task)
 	return gsbase;
 }
 
-void x86_fsbase_write_task(struct task_struct *task, unsigned long fsbase)
+void x86_fsbase_write_task(struct task_struct *task, x86_reg_t fsbase)
 {
 	WARN_ON_ONCE(task == current);
 
 	task->thread.fsbase = fsbase;
 }
 
-void x86_gsbase_write_task(struct task_struct *task, unsigned long gsbase)
+void x86_gsbase_write_task(struct task_struct *task, x86_reg_t gsbase)
 {
 	WARN_ON_ONCE(task == current);
 
@@ -926,15 +926,15 @@ long do_arch_prctl_64(struct task_struct *task, int option, unsigned long arg2)
 		break;
 	}
 	case ARCH_GET_FS: {
-		unsigned long base = x86_fsbase_read_task(task);
+		x86_reg_t base = x86_fsbase_read_task(task);
 
-		ret = put_user(base, (unsigned long __user *)arg2);
+		ret = put_user(base, (x86_reg_t __user *)arg2);
 		break;
 	}
 	case ARCH_GET_GS: {
-		unsigned long base = x86_gsbase_read_task(task);
+		x86_reg_t base = x86_gsbase_read_task(task);
 
-		ret = put_user(base, (unsigned long __user *)arg2);
+		ret = put_user(base, (x86_reg_t __user *)arg2);
 		break;
 	}
 

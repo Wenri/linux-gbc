@@ -13,7 +13,7 @@
 #include <asm/auxvec.h>
 #include <asm/fsgsbase.h>
 
-typedef unsigned long elf_greg_t;
+typedef x86_reg_t elf_greg_t;
 
 #define ELF_NGREG (sizeof(struct user_regs_struct) / sizeof(elf_greg_t))
 typedef elf_greg_t elf_gregset_t[ELF_NGREG];

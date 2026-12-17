@@ -10,42 +10,42 @@
 #include <linux/irqflags.h>
 #include <linux/jump_label.h>
 
-void native_write_cr0(unsigned long val);
+void native_write_cr0(x86_reg_t val);
 
-static inline unsigned long native_read_cr0(void)
+static inline x86_reg_t native_read_cr0(void)
 {
-	unsigned long val;
+	x86_reg_t val;
 	asm volatile("mov %%cr0,%0" : "=r" (val));
 	return val;
 }
 
-static __always_inline unsigned long native_read_cr2(void)
+static __always_inline x86_reg_t native_read_cr2(void)
 {
-	unsigned long val;
+	x86_reg_t val;
 	asm volatile("mov %%cr2,%0" : "=r" (val));
 	return val;
 }
 
-static __always_inline void native_write_cr2(unsigned long val)
+static __always_inline void native_write_cr2(x86_reg_t val)
 {
 	asm volatile("mov %0,%%cr2": : "r" (val) : "memory");
 }
 
-static __always_inline unsigned long __native_read_cr3(void)
+static __always_inline x86_reg_t __native_read_cr3(void)
 {
-	unsigned long val;
+	x86_reg_t val;
 	asm volatile("mov %%cr3,%0" : "=r" (val));
 	return val;
 }
 
-static __always_inline void native_write_cr3(unsigned long val)
+static __always_inline void native_write_cr3(x86_reg_t val)
 {
 	asm volatile("mov %0,%%cr3": : "r" (val) : "memory");
 }
 
-static inline unsigned long native_read_cr4(void)
+static inline x86_reg_t native_read_cr4(void)
 {
-	unsigned long val;
+	x86_reg_t val;
 #ifdef CONFIG_X86_32
 	/*
 	 * This could fault if CR4 does not exist.  Non-existent CR4
@@ -63,7 +63,7 @@ static inline unsigned long native_read_cr4(void)
 	return val;
 }
 
-void native_write_cr4(unsigned long val);
+void native_write_cr4(x86_reg_t val);
 
 #ifdef CONFIG_X86_INTEL_MEMORY_PROTECTION_KEYS
 static inline u32 rdpkru(void)
@@ -133,7 +133,7 @@ static __always_inline void wbnoinvd(void)
 	alternative("wbinvd", ASM_WBNOINVD, X86_FEATURE_WBNOINVD);
 }
 
-static inline unsigned long __read_cr4(void)
+static inline x86_reg_t __read_cr4(void)
 {
 	return native_read_cr4();
 }
@@ -142,22 +142,22 @@ static inline unsigned long __read_cr4(void)
 #include <asm/paravirt.h>
 #else
 
-static inline unsigned long read_cr0(void)
+static inline x86_reg_t read_cr0(void)
 {
 	return native_read_cr0();
 }
 
-static inline void write_cr0(unsigned long x)
+static inline void write_cr0(x86_reg_t x)
 {
 	native_write_cr0(x);
 }
 
-static __always_inline unsigned long read_cr2(void)
+static __always_inline x86_reg_t read_cr2(void)
 {
 	return native_read_cr2();
 }
 
-static __always_inline void write_cr2(unsigned long x)
+static __always_inline void write_cr2(x86_reg_t x)
 {
 	native_write_cr2(x);
 }
@@ -166,17 +166,17 @@ static __always_inline void write_cr2(unsigned long x)
  * Careful!  CR3 contains more than just an address.  You probably want
  * read_cr3_pa() instead.
  */
-static inline unsigned long __read_cr3(void)
+static inline x86_reg_t __read_cr3(void)
 {
 	return __native_read_cr3();
 }
 
-static inline void write_cr3(unsigned long x)
+static inline void write_cr3(x86_reg_t x)
 {
 	native_write_cr3(x);
 }
 
-static inline void __write_cr4(unsigned long x)
+static inline void __write_cr4(x86_reg_t x)
 {
 	native_write_cr4(x);
 }

@@ -29,9 +29,9 @@ DECLARE_PER_CPU(unsigned long, cpu_dr7);
 	native_set_debugreg(register, value)
 #endif
 
-static __always_inline unsigned long native_get_debugreg(int regno)
+static __always_inline x86_reg_t native_get_debugreg(int regno)
 {
-	unsigned long val;
+	x86_reg_t val;
 
 	switch (regno) {
 	case 0:
@@ -71,7 +71,7 @@ static __always_inline unsigned long native_get_debugreg(int regno)
 	return val;
 }
 
-static __always_inline void native_set_debugreg(int regno, unsigned long value)
+static __always_inline void native_set_debugreg(int regno, x86_reg_t value)
 {
 	switch (regno) {
 	case 0:

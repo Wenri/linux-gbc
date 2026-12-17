@@ -23,7 +23,7 @@ static __always_inline bool kvm_is_using_evmcs(void)
 	return static_branch_unlikely(&__kvm_is_using_evmcs);
 }
 
-static __always_inline int get_evmcs_offset(unsigned long field,
+static __always_inline int get_evmcs_offset(x86_reg_t field,
 					    u16 *clean_field)
 {
 	int offset = evmcs_field_offset(field, clean_field);
@@ -32,7 +32,7 @@ static __always_inline int get_evmcs_offset(unsigned long field,
 	return offset;
 }
 
-static __always_inline void evmcs_write64(unsigned long field, u64 value)
+static __always_inline void evmcs_write64(x86_reg_t field, u64 value)
 {
 	u16 clean_field;
 	int offset = get_evmcs_offset(field, &clean_field);
@@ -45,7 +45,7 @@ static __always_inline void evmcs_write64(unsigned long field, u64 value)
 	current_evmcs->hv_clean_fields &= ~clean_field;
 }
 
-static __always_inline void evmcs_write32(unsigned long field, u32 value)
+static __always_inline void evmcs_write32(x86_reg_t field, u32 value)
 {
 	u16 clean_field;
 	int offset = get_evmcs_offset(field, &clean_field);
@@ -57,7 +57,7 @@ static __always_inline void evmcs_write32(unsigned long field, u32 value)
 	current_evmcs->hv_clean_fields &= ~clean_field;
 }
 
-static __always_inline void evmcs_write16(unsigned long field, u16 value)
+static __always_inline void evmcs_write16(x86_reg_t field, u16 value)
 {
 	u16 clean_field;
 	int offset = get_evmcs_offset(field, &clean_field);
@@ -69,7 +69,7 @@ static __always_inline void evmcs_write16(unsigned long field, u16 value)
 	current_evmcs->hv_clean_fields &= ~clean_field;
 }
 
-static __always_inline u64 evmcs_read64(unsigned long field)
+static __always_inline u64 evmcs_read64(x86_reg_t field)
 {
 	int offset = get_evmcs_offset(field, NULL);
 
@@ -79,7 +79,7 @@ static __always_inline u64 evmcs_read64(unsigned long field)
 	return *(u64 *)((char *)current_evmcs + offset);
 }
 
-static __always_inline u32 evmcs_read32(unsigned long field)
+static __always_inline u32 evmcs_read32(x86_reg_t field)
 {
 	int offset = get_evmcs_offset(field, NULL);
 
@@ -89,7 +89,7 @@ static __always_inline u32 evmcs_read32(unsigned long field)
 	return *(u32 *)((char *)current_evmcs + offset);
 }
 
-static __always_inline u16 evmcs_read16(unsigned long field)
+static __always_inline u16 evmcs_read16(x86_reg_t field)
 {
 	int offset = get_evmcs_offset(field, NULL);
 
@@ -121,12 +121,12 @@ static inline void evmcs_load(u64 phys_addr)
 void evmcs_sanitize_exec_ctrls(struct vmcs_config *vmcs_conf);
 #else /* !IS_ENABLED(CONFIG_HYPERV) */
 static __always_inline bool kvm_is_using_evmcs(void) { return false; }
-static __always_inline void evmcs_write64(unsigned long field, u64 value) {}
-static __always_inline void evmcs_write32(unsigned long field, u32 value) {}
-static __always_inline void evmcs_write16(unsigned long field, u16 value) {}
-static __always_inline u64 evmcs_read64(unsigned long field) { return 0; }
-static __always_inline u32 evmcs_read32(unsigned long field) { return 0; }
-static __always_inline u16 evmcs_read16(unsigned long field) { return 0; }
+static __always_inline void evmcs_write64(x86_reg_t field, u64 value) {}
+static __always_inline void evmcs_write32(x86_reg_t field, u32 value) {}
+static __always_inline void evmcs_write16(x86_reg_t field, u16 value) {}
+static __always_inline u64 evmcs_read64(x86_reg_t field) { return 0; }
+static __always_inline u32 evmcs_read32(x86_reg_t field) { return 0; }
+static __always_inline u16 evmcs_read16(x86_reg_t field) { return 0; }
 static inline void evmcs_load(u64 phys_addr) {}
 #endif /* IS_ENABLED(CONFIG_HYPERV) */
 

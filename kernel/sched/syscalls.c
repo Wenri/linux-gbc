@@ -444,7 +444,7 @@ static int user_check_sched_setscheduler(struct task_struct *p,
 	}
 
 	if (rt_policy(policy)) {
-		unsigned long rlim_rtprio = task_rlimit(p, RLIMIT_RTPRIO);
+		__kernel_ulong_t rlim_rtprio = task_rlimit(p, RLIMIT_RTPRIO);
 
 		/* Can't set/change the rt policy: */
 		if (policy != p->policy && !rlim_rtprio)

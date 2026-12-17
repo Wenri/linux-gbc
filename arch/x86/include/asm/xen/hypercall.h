@@ -121,12 +121,12 @@ DECLARE_STATIC_CALL(xen_hypercall, xen_hypercall_func);
 #endif
 
 #define __HYPERCALL_DECLS						\
-	register unsigned long __res  asm(__HYPERCALL_RETREG);		\
-	register unsigned long __arg1 asm(__HYPERCALL_ARG1REG) = __arg1; \
-	register unsigned long __arg2 asm(__HYPERCALL_ARG2REG) = __arg2; \
-	register unsigned long __arg3 asm(__HYPERCALL_ARG3REG) = __arg3; \
-	register unsigned long __arg4 asm(__HYPERCALL_ARG4REG) = __arg4; \
-	register unsigned long __arg5 asm(__HYPERCALL_ARG5REG) = __arg5;
+	register xen_ulong_t __res  asm(__HYPERCALL_RETREG);		\
+	register xen_ulong_t __arg1 asm(__HYPERCALL_ARG1REG) = __arg1; \
+	register xen_ulong_t __arg2 asm(__HYPERCALL_ARG2REG) = __arg2; \
+	register xen_ulong_t __arg3 asm(__HYPERCALL_ARG3REG) = __arg3; \
+	register xen_ulong_t __arg4 asm(__HYPERCALL_ARG4REG) = __arg4; \
+	register xen_ulong_t __arg5 asm(__HYPERCALL_ARG5REG) = __arg5;
 
 #define __HYPERCALL_0PARAM	"=r" (__res), ASM_CALL_CONSTRAINT
 #define __HYPERCALL_1PARAM	__HYPERCALL_0PARAM, "+r" (__arg1)
@@ -209,11 +209,11 @@ DECLARE_STATIC_CALL(xen_hypercall, xen_hypercall_func);
 	(type)__res;							\
 })
 
-static inline long
+static inline xen_long_t
 xen_single_call(unsigned int call,
-		unsigned long a1, unsigned long a2,
-		unsigned long a3, unsigned long a4,
-		unsigned long a5)
+		xen_ulong_t a1, xen_ulong_t a2,
+		xen_ulong_t a3, xen_ulong_t a4,
+		xen_ulong_t a5)
 {
 	__HYPERCALL_DECLS;
 	__HYPERCALL_5ARG(a1, a2, a3, a4, a5);
@@ -223,7 +223,7 @@ xen_single_call(unsigned int call,
 		     : __HYPERCALL_ENTRY(call)
 		     : __HYPERCALL_CLOBBER5);
 
-	return (long)__res;
+	return (xen_long_t)__res;
 }
 
 static __always_inline void __xen_stac(void)
@@ -240,13 +240,13 @@ static __always_inline void __xen_clac(void)
 	asm volatile(ASM_CLAC_UNSAFE ::: "memory", "flags");
 }
 
-static inline long
+static inline xen_long_t
 privcmd_call(unsigned int call,
-	     unsigned long a1, unsigned long a2,
-	     unsigned long a3, unsigned long a4,
-	     unsigned long a5)
+	     xen_ulong_t a1, xen_ulong_t a2,
+	     xen_ulong_t a3, xen_ulong_t a4,
+	     xen_ulong_t a5)
 {
-	long res;
+	xen_long_t res;
 
 	__xen_stac();
 	res = xen_single_call(call, a1, a2, a3, a4, a5);
@@ -395,12 +395,12 @@ HYPERVISOR_sched_op(int cmd, void *arg)
 	return _hypercall2(int, sched_op, cmd, arg);
 }
 
-static inline long
+static inline xen_long_t
 HYPERVISOR_set_timer_op(u64 timeout)
 {
-	unsigned long timeout_hi = (unsigned long)(timeout>>32);
-	unsigned long timeout_lo = (unsigned long)timeout;
-	return _hypercall2(long, set_timer_op, timeout_lo, timeout_hi);
+	xen_ulong_t timeout_hi = (xen_ulong_t)(timeout >> 32);
+	xen_ulong_t timeout_lo = (xen_ulong_t)timeout;
+	return _hypercall2(xen_long_t, set_timer_op, timeout_lo, timeout_hi);
 }
 
 static inline int
@@ -417,10 +417,10 @@ HYPERVISOR_platform_op(struct xen_platform_op *op)
 	return _hypercall1(int, platform_op, op);
 }
 
-static inline long
+static inline xen_long_t
 HYPERVISOR_memory_op(unsigned int cmd, void *arg)
 {
-	return _hypercall2(long, memory_op, cmd, arg);
+	return _hypercall2(xen_long_t, memory_op, cmd, arg);
 }
 
 static inline int
@@ -485,10 +485,10 @@ HYPERVISOR_suspend(unsigned long start_info_mfn)
 	return _hypercall3(int, sched_op, SCHEDOP_shutdown, &r, start_info_mfn);
 }
 
-static inline unsigned long __must_check
+static inline xen_ulong_t __must_check
 HYPERVISOR_hvm_op(int op, void *arg)
 {
-       return _hypercall2(unsigned long, hvm_op, op, arg);
+       return _hypercall2(xen_ulong_t, hvm_op, op, arg);
 }
 
 static inline int

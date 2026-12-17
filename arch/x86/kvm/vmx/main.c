@@ -383,7 +383,7 @@ static void vt_get_cs_db_l_bits(struct kvm_vcpu *vcpu, int *db, int *l)
 	vmx_get_cs_db_l_bits(vcpu, db, l);
 }
 
-static bool vt_is_valid_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
+static bool vt_is_valid_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0)
 {
 	if (is_td_vcpu(vcpu))
 		return true;
@@ -391,7 +391,7 @@ static bool vt_is_valid_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
 	return vmx_is_valid_cr0(vcpu, cr0);
 }
 
-static void vt_set_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
+static void vt_set_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0)
 {
 	if (is_td_vcpu(vcpu))
 		return;
@@ -399,7 +399,7 @@ static void vt_set_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
 	vmx_set_cr0(vcpu, cr0);
 }
 
-static bool vt_is_valid_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
+static bool vt_is_valid_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4)
 {
 	if (is_td_vcpu(vcpu))
 		return true;
@@ -407,7 +407,7 @@ static bool vt_is_valid_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
 	return vmx_is_valid_cr4(vcpu, cr4);
 }
 
-static void vt_set_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
+static void vt_set_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4)
 {
 	if (is_td_vcpu(vcpu))
 		return;
@@ -459,7 +459,7 @@ static void vt_set_gdt(struct kvm_vcpu *vcpu, struct desc_ptr *dt)
 	vmx_set_gdt(vcpu, dt);
 }
 
-static void vt_set_dr7(struct kvm_vcpu *vcpu, unsigned long val)
+static void vt_set_dr7(struct kvm_vcpu *vcpu, x86_reg_t val)
 {
 	if (is_td_vcpu(vcpu))
 		return;
@@ -488,7 +488,7 @@ static void vt_cache_reg(struct kvm_vcpu *vcpu, enum kvm_reg reg)
 	vmx_cache_reg(vcpu, reg);
 }
 
-static unsigned long vt_get_rflags(struct kvm_vcpu *vcpu)
+static x86_reg_t vt_get_rflags(struct kvm_vcpu *vcpu)
 {
 	if (is_td_vcpu(vcpu))
 		return 0;
@@ -496,7 +496,7 @@ static unsigned long vt_get_rflags(struct kvm_vcpu *vcpu)
 	return vmx_get_rflags(vcpu);
 }
 
-static void vt_set_rflags(struct kvm_vcpu *vcpu, unsigned long rflags)
+static void vt_set_rflags(struct kvm_vcpu *vcpu, x86_reg_t rflags)
 {
 	if (is_td_vcpu(vcpu))
 		return;

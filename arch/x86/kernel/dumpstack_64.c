@@ -91,7 +91,7 @@ struct estack_pages estack_pages[CEA_ESTACK_PAGES] ____cacheline_aligned = {
 	EPAGERANGE(VC2),
 };
 
-static __always_inline bool in_exception_stack(unsigned long *stack, struct stack_info *info)
+static __always_inline bool in_exception_stack(x86_reg_t *stack, struct stack_info *info)
 {
 	unsigned long begin, end, stk = (unsigned long)stack;
 	const struct estack_pages *ep;
@@ -126,16 +126,16 @@ static __always_inline bool in_exception_stack(unsigned long *stack, struct stac
 	regs = (struct pt_regs *)end - 1;
 
 	info->type	= ep->type;
-	info->begin	= (unsigned long *)begin;
-	info->end	= (unsigned long *)end;
+	info->begin	= (x86_reg_t *)begin;
+	info->end	= (x86_reg_t *)end;
 	info->next_sp	= (unsigned long *)regs->sp;
 	return true;
 }
 
-static __always_inline bool in_irq_stack(unsigned long *stack, struct stack_info *info)
+static __always_inline bool in_irq_stack(x86_reg_t *stack, struct stack_info *info)
 {
-	unsigned long *end = (unsigned long *)this_cpu_read(hardirq_stack_ptr);
-	unsigned long *begin;
+	x86_reg_t *end = (x86_reg_t *)this_cpu_read(hardirq_stack_ptr);
+	x86_reg_t *begin;
 
 	/*
 	 * @end points directly to the top most stack entry to avoid a -8
@@ -167,7 +167,7 @@ static __always_inline bool in_irq_stack(unsigned long *stack, struct stack_info
 	return true;
 }
 
-bool noinstr get_stack_info_noinstr(unsigned long *stack, struct task_struct *task,
+bool noinstr get_stack_info_noinstr(x86_reg_t *stack, struct task_struct *task,
 				    struct stack_info *info)
 {
 	if (in_task_stack(stack, task, info))
@@ -188,7 +188,7 @@ bool noinstr get_stack_info_noinstr(unsigned long *stack, struct task_struct *ta
 	return false;
 }
 
-int get_stack_info(unsigned long *stack, struct task_struct *task,
+int get_stack_info(x86_reg_t *stack, struct task_struct *task,
 		   struct stack_info *info, unsigned long *visit_mask)
 {
 	task = task ? : current;

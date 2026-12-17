@@ -539,7 +539,7 @@ static void acct_write_process(struct bsd_acct_struct *acct)
 
 static void do_acct_process(struct bsd_acct_struct *acct)
 {
-	unsigned long flim;
+	__kernel_ulong_t flim;
 
 	/* Accounting records are not subject to resource limits. */
 	flim = rlimit(RLIMIT_FSIZE);

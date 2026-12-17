@@ -118,7 +118,7 @@ static u64 __read_mostly efer_reserved_bits;
 				    KVM_X2APIC_DISABLE_SUPPRESS_EOI_BROADCAST)
 
 static void process_nmi(struct kvm_vcpu *vcpu);
-static void __kvm_set_rflags(struct kvm_vcpu *vcpu, unsigned long rflags);
+static void __kvm_set_rflags(struct kvm_vcpu *vcpu, x86_reg_t rflags);
 static void store_regs(struct kvm_vcpu *vcpu);
 static int sync_regs(struct kvm_vcpu *vcpu);
 static int kvm_vcpu_do_singlestep(struct kvm_vcpu *vcpu);
@@ -826,7 +826,7 @@ EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_deliver_exception_payload);
 
 static void kvm_queue_exception_vmexit(struct kvm_vcpu *vcpu, unsigned int vector,
 				       bool has_error_code, u32 error_code,
-				       bool has_payload, unsigned long payload)
+				       bool has_payload, x86_reg_t payload)
 {
 	struct kvm_queued_exception *ex = &vcpu->arch.exception_vmexit;
 
@@ -843,7 +843,7 @@ static void kvm_queue_exception_vmexit(struct kvm_vcpu *vcpu, unsigned int vecto
 
 static void kvm_multiple_exception(struct kvm_vcpu *vcpu, unsigned int nr,
 				   bool has_error, u32 error_code,
-				   bool has_payload, unsigned long payload)
+				   bool has_payload, x86_reg_t payload)
 {
 	u32 prev_nr;
 	int class1, class2;
@@ -909,14 +909,14 @@ EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_queue_exception);
 
 
 void kvm_queue_exception_p(struct kvm_vcpu *vcpu, unsigned nr,
-			   unsigned long payload)
+			   x86_reg_t payload)
 {
 	kvm_multiple_exception(vcpu, nr, false, 0, true, payload);
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_queue_exception_p);
 
 static void kvm_queue_exception_e_p(struct kvm_vcpu *vcpu, unsigned nr,
-				    u32 error_code, unsigned long payload)
+				    u32 error_code, x86_reg_t payload)
 {
 	kvm_multiple_exception(vcpu, nr, true, error_code, true, payload);
 }
@@ -1054,7 +1054,7 @@ static bool kvm_pv_async_pf_enabled(struct kvm_vcpu *vcpu)
 	return (vcpu->arch.apf.msr_en_val & mask) == mask;
 }
 
-void kvm_post_set_cr0(struct kvm_vcpu *vcpu, unsigned long old_cr0, unsigned long cr0)
+void kvm_post_set_cr0(struct kvm_vcpu *vcpu, x86_reg_t old_cr0, x86_reg_t cr0)
 {
 	/*
 	 * CR0.WP is incorporated into the MMU role, but only for non-nested,
@@ -7676,7 +7676,7 @@ int handle_ud(struct kvm_vcpu *vcpu)
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(handle_ud);
 
-static int vcpu_is_mmio_gpa(struct kvm_vcpu *vcpu, unsigned long gva,
+static int vcpu_is_mmio_gpa(struct kvm_vcpu *vcpu, gva_t gva,
 			    gpa_t gpa, bool write)
 {
 	/* For APIC access vmexit */
@@ -7691,7 +7691,7 @@ static int vcpu_is_mmio_gpa(struct kvm_vcpu *vcpu, unsigned long gva,
 	return 0;
 }
 
-static int vcpu_mmio_gva_to_gpa(struct kvm_vcpu *vcpu, unsigned long gva,
+static int vcpu_mmio_gva_to_gpa(struct kvm_vcpu *vcpu, gva_t gva,
 				gpa_t *gpa, struct x86_exception *exception,
 				bool write)
 {
@@ -7805,7 +7805,7 @@ static const struct read_write_emulator_ops write_emultor = {
 	.write = true,
 };
 
-static int emulator_read_write_onepage(unsigned long addr, void *val,
+static int emulator_read_write_onepage(gva_t addr, void *val,
 				       unsigned int bytes,
 				       struct x86_exception *exception,
 				       struct kvm_vcpu *vcpu,
@@ -7863,7 +7863,7 @@ static int emulator_read_write_onepage(unsigned long addr, void *val,
 }
 
 static int emulator_read_write(struct x86_emulate_ctxt *ctxt,
-			unsigned long addr,
+			gva_t addr,
 			void *val, unsigned int bytes,
 			struct x86_exception *exception,
 			const struct read_write_emulator_ops *ops)
@@ -7920,7 +7920,7 @@ static int emulator_read_write(struct x86_emulate_ctxt *ctxt,
 }
 
 static int emulator_read_emulated(struct x86_emulate_ctxt *ctxt,
-				  unsigned long addr,
+				  gva_t addr,
 				  void *val,
 				  unsigned int bytes,
 				  struct x86_exception *exception)
@@ -7930,7 +7930,7 @@ static int emulator_read_emulated(struct x86_emulate_ctxt *ctxt,
 }
 
 static int emulator_write_emulated(struct x86_emulate_ctxt *ctxt,
-			    unsigned long addr,
+			    gva_t addr,
 			    const void *val,
 			    unsigned int bytes,
 			    struct x86_exception *exception)
@@ -7943,7 +7943,7 @@ static int emulator_write_emulated(struct x86_emulate_ctxt *ctxt,
 	(__try_cmpxchg_user((t __user *)(ptr), (t *)(old), *(t *)(new), efault ## t))
 
 static int emulator_cmpxchg_emulated(struct x86_emulate_ctxt *ctxt,
-				     unsigned long addr,
+				     gva_t addr,
 				     const void *old,
 				     const void *new,
 				     unsigned int bytes,
@@ -8130,12 +8130,12 @@ static int emulator_pio_out_emulated(struct x86_emulate_ctxt *ctxt,
 	return emulator_pio_out(emul_to_vcpu(ctxt), size, port, val, count);
 }
 
-static unsigned long get_segment_base(struct kvm_vcpu *vcpu, int seg)
+static gva_t get_segment_base(struct kvm_vcpu *vcpu, int seg)
 {
 	return kvm_x86_call(get_segment_base)(vcpu, seg);
 }
 
-static void emulator_invlpg(struct x86_emulate_ctxt *ctxt, ulong address)
+static void emulator_invlpg(struct x86_emulate_ctxt *ctxt, gva_t address)
 {
 	kvm_mmu_invlpg(emul_to_vcpu(ctxt), address);
 }
@@ -8171,13 +8171,13 @@ static void emulator_wbinvd(struct x86_emulate_ctxt *ctxt)
 	kvm_emulate_wbinvd_noskip(emul_to_vcpu(ctxt));
 }
 
-static unsigned long emulator_get_dr(struct x86_emulate_ctxt *ctxt, int dr)
+static x86_reg_t emulator_get_dr(struct x86_emulate_ctxt *ctxt, int dr)
 {
 	return kvm_get_dr(emul_to_vcpu(ctxt), dr);
 }
 
 static int emulator_set_dr(struct x86_emulate_ctxt *ctxt, int dr,
-			   unsigned long value)
+			   x86_reg_t value)
 {
 
 	return kvm_set_dr(emul_to_vcpu(ctxt), dr, value);
@@ -8188,10 +8188,10 @@ static u64 mk_cr_64(u64 curr_cr, u32 new_val)
 	return (curr_cr & ~((1ULL << 32) - 1)) | new_val;
 }
 
-static unsigned long emulator_get_cr(struct x86_emulate_ctxt *ctxt, int cr)
+static x86_reg_t emulator_get_cr(struct x86_emulate_ctxt *ctxt, int cr)
 {
 	struct kvm_vcpu *vcpu = emul_to_vcpu(ctxt);
-	unsigned long value;
+	x86_reg_t value;
 
 	switch (cr) {
 	case 0:
@@ -8217,7 +8217,7 @@ static unsigned long emulator_get_cr(struct x86_emulate_ctxt *ctxt, int cr)
 	return value;
 }
 
-static int emulator_set_cr(struct x86_emulate_ctxt *ctxt, int cr, ulong val)
+static int emulator_set_cr(struct x86_emulate_ctxt *ctxt, int cr, x86_reg_t val)
 {
 	struct kvm_vcpu *vcpu = emul_to_vcpu(ctxt);
 	int res = 0;
@@ -8271,7 +8271,7 @@ static void emulator_set_idt(struct x86_emulate_ctxt *ctxt, struct desc_ptr *dt)
 	kvm_x86_call(set_idt)(emul_to_vcpu(ctxt), dt);
 }
 
-static unsigned long emulator_get_cached_segment_base(
+static gva_t emulator_get_cached_segment_base(
 	struct x86_emulate_ctxt *ctxt, int seg)
 {
 	return get_segment_base(emul_to_vcpu(ctxt), seg);
@@ -8455,12 +8455,12 @@ static bool emulator_guest_cpuid_is_intel_compatible(struct x86_emulate_ctxt *ct
 	return guest_cpuid_is_intel_compatible(emul_to_vcpu(ctxt));
 }
 
-static ulong emulator_read_gpr(struct x86_emulate_ctxt *ctxt, unsigned reg)
+static x86_reg_t emulator_read_gpr(struct x86_emulate_ctxt *ctxt, unsigned reg)
 {
 	return kvm_register_read_raw(emul_to_vcpu(ctxt), reg);
 }
 
-static void emulator_write_gpr(struct x86_emulate_ctxt *ctxt, unsigned reg, ulong val)
+static void emulator_write_gpr(struct x86_emulate_ctxt *ctxt, unsigned reg, x86_reg_t val)
 {
 	kvm_register_write_raw(emul_to_vcpu(ctxt), reg, val);
 }
@@ -8845,8 +8845,8 @@ static bool kvm_unprotect_and_retry_on_failure(struct kvm_vcpu *vcpu,
 static int complete_emulated_mmio(struct kvm_vcpu *vcpu);
 static int complete_emulated_pio(struct kvm_vcpu *vcpu);
 
-static int kvm_vcpu_check_hw_bp(unsigned long addr, u32 type, u32 dr7,
-				unsigned long *db)
+static int kvm_vcpu_check_hw_bp(gva_t addr, u32 type, u32 dr7,
+				x86_reg_t *db)
 {
 	u32 dr6 = 0;
 	int i;
@@ -8877,7 +8877,7 @@ static int kvm_vcpu_do_singlestep(struct kvm_vcpu *vcpu)
 
 int kvm_skip_emulated_instruction(struct kvm_vcpu *vcpu)
 {
-	unsigned long rflags = kvm_x86_call(get_rflags)(vcpu);
+	x86_reg_t rflags = kvm_x86_call(get_rflags)(vcpu);
 	int r;
 
 	r = kvm_x86_call(skip_emulated_instruction)(vcpu);
@@ -8941,7 +8941,7 @@ static bool kvm_vcpu_check_code_breakpoint(struct kvm_vcpu *vcpu,
 	if (unlikely(vcpu->guest_debug & KVM_GUESTDBG_USE_HW_BP) &&
 	    (vcpu->arch.guest_debug_dr7 & DR7_BP_EN_MASK)) {
 		struct kvm_run *kvm_run = vcpu->run;
-		unsigned long eip = kvm_get_linear_rip(vcpu);
+		gva_t eip = kvm_get_linear_rip(vcpu);
 		u32 dr6 = kvm_vcpu_check_hw_bp(eip, 0,
 					   vcpu->arch.guest_debug_dr7,
 					   vcpu->arch.eff_db);
@@ -8958,7 +8958,7 @@ static bool kvm_vcpu_check_code_breakpoint(struct kvm_vcpu *vcpu,
 
 	if (unlikely(vcpu->arch.dr7 & DR7_BP_EN_MASK) &&
 	    !kvm_is_code_breakpoint_inhibited(vcpu)) {
-		unsigned long eip = kvm_get_linear_rip(vcpu);
+		gva_t eip = kvm_get_linear_rip(vcpu);
 		u32 dr6 = kvm_vcpu_check_hw_bp(eip, 0,
 					   vcpu->arch.dr7,
 					   vcpu->arch.db);
@@ -9237,7 +9237,7 @@ restart:
 
 writeback:
 	if (writeback) {
-		unsigned long rflags = kvm_x86_call(get_rflags)(vcpu);
+		x86_reg_t rflags = kvm_x86_call(get_rflags)(vcpu);
 		toggle_interruptibility(vcpu, ctxt->interruptibility);
 		vcpu->arch.emulate_regs_need_sync_to_vcpu = false;
 
@@ -9304,7 +9304,7 @@ static int complete_fast_pio_out(struct kvm_vcpu *vcpu)
 static int kvm_fast_pio_out(struct kvm_vcpu *vcpu, int size,
 			    unsigned short port)
 {
-	unsigned long val = kvm_rax_read(vcpu);
+	x86_reg_t val = kvm_rax_read(vcpu);
 	int ret = emulator_pio_out(vcpu, size, port, &val, 1);
 
 	if (ret)
@@ -9328,7 +9328,7 @@ static int kvm_fast_pio_out(struct kvm_vcpu *vcpu, int size,
 
 static int complete_fast_pio_in(struct kvm_vcpu *vcpu)
 {
-	unsigned long val;
+	x86_reg_t val;
 
 	/* We should only ever be called with arch.pio.count equal to 1 */
 	BUG_ON(vcpu->arch.pio.count != 1);
@@ -9350,7 +9350,7 @@ static int complete_fast_pio_in(struct kvm_vcpu *vcpu)
 static int kvm_fast_pio_in(struct kvm_vcpu *vcpu, int size,
 			   unsigned short port)
 {
-	unsigned long val;
+	x86_reg_t val;
 	int ret;
 
 	/* For size less than 4 we merge, else we zero extend */
@@ -10056,12 +10056,12 @@ static int complete_hypercall_exit(struct kvm_vcpu *vcpu)
 int ____kvm_emulate_hypercall(struct kvm_vcpu *vcpu, int cpl,
 			      int (*complete_hypercall)(struct kvm_vcpu *))
 {
-	unsigned long ret;
-	unsigned long nr = kvm_rax_read(vcpu);
-	unsigned long a0 = kvm_rbx_read(vcpu);
-	unsigned long a1 = kvm_rcx_read(vcpu);
-	unsigned long a2 = kvm_rdx_read(vcpu);
-	unsigned long a3 = kvm_rsi_read(vcpu);
+	x86_reg_t ret;
+	x86_reg_t nr = kvm_rax_read(vcpu);
+	x86_reg_t a0 = kvm_rbx_read(vcpu);
+	x86_reg_t a1 = kvm_rcx_read(vcpu);
+	x86_reg_t a2 = kvm_rdx_read(vcpu);
+	x86_reg_t a3 = kvm_rsi_read(vcpu);
 	int op_64_bit = is_64_bit_hypercall(vcpu);
 
 	++vcpu->stat.hypercalls;
@@ -10174,7 +10174,7 @@ static int emulator_fix_hypercall(struct x86_emulate_ctxt *ctxt)
 {
 	struct kvm_vcpu *vcpu = emul_to_vcpu(ctxt);
 	char instruction[3];
-	unsigned long rip = kvm_rip_read(vcpu);
+	gva_t rip = kvm_rip_read(vcpu);
 
 	/*
 	 * If the quirk is disabled, synthesize a #UD and let the guest pick up
@@ -11839,7 +11839,7 @@ static void kvm_arch_vcpu_guestdbg_update_apicv_inhibit(struct kvm *kvm)
 int kvm_arch_vcpu_ioctl_set_guest_debug(struct kvm_vcpu *vcpu,
 					struct kvm_guest_debug *dbg)
 {
-	unsigned long rflags;
+	x86_reg_t rflags;
 	int i, r;
 
 	if (vcpu->arch.guest_state_protected)
@@ -11903,7 +11903,7 @@ out:
 int kvm_arch_vcpu_ioctl_translate(struct kvm_vcpu *vcpu,
 				    struct kvm_translation *tr)
 {
-	unsigned long vaddr = tr->linear_address;
+	gva_t vaddr = tr->linear_address;
 	gpa_t gpa;
 	int idx;
 
@@ -12228,8 +12228,8 @@ static void kvm_xstate_reset(struct kvm_vcpu *vcpu, bool init_event)
 void kvm_vcpu_reset(struct kvm_vcpu *vcpu, bool init_event)
 {
 	struct kvm_cpuid_entry2 *cpuid_0x1;
-	unsigned long old_cr0 = kvm_read_cr0(vcpu);
-	unsigned long new_cr0;
+	x86_reg_t old_cr0 = kvm_read_cr0(vcpu);
+	x86_reg_t new_cr0;
 
 	/*
 	 * Several of the "set" flows, e.g. ->set_cr0(), read other registers
@@ -13072,7 +13072,7 @@ int kvm_arch_interrupt_allowed(struct kvm_vcpu *vcpu)
 	return kvm_x86_call(interrupt_allowed)(vcpu, false);
 }
 
-unsigned long kvm_get_linear_rip(struct kvm_vcpu *vcpu)
+gva_t kvm_get_linear_rip(struct kvm_vcpu *vcpu)
 {
 	/* Can't read the RIP when guest state is protected, just return 0 */
 	if (vcpu->arch.guest_state_protected)
@@ -13085,15 +13085,15 @@ unsigned long kvm_get_linear_rip(struct kvm_vcpu *vcpu)
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_get_linear_rip);
 
-bool kvm_is_linear_rip(struct kvm_vcpu *vcpu, unsigned long linear_rip)
+bool kvm_is_linear_rip(struct kvm_vcpu *vcpu, gva_t linear_rip)
 {
 	return kvm_get_linear_rip(vcpu) == linear_rip;
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_is_linear_rip);
 
-unsigned long kvm_get_rflags(struct kvm_vcpu *vcpu)
+x86_reg_t kvm_get_rflags(struct kvm_vcpu *vcpu)
 {
-	unsigned long rflags;
+	x86_reg_t rflags;
 
 	rflags = kvm_x86_call(get_rflags)(vcpu);
 	if (vcpu->guest_debug & KVM_GUESTDBG_SINGLESTEP)
@@ -13102,7 +13102,7 @@ unsigned long kvm_get_rflags(struct kvm_vcpu *vcpu)
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_get_rflags);
 
-static void __kvm_set_rflags(struct kvm_vcpu *vcpu, unsigned long rflags)
+static void __kvm_set_rflags(struct kvm_vcpu *vcpu, x86_reg_t rflags)
 {
 	if (vcpu->guest_debug & KVM_GUESTDBG_SINGLESTEP &&
 	    kvm_is_linear_rip(vcpu, vcpu->arch.singlestep_rip))
@@ -13110,7 +13110,7 @@ static void __kvm_set_rflags(struct kvm_vcpu *vcpu, unsigned long rflags)
 	kvm_x86_call(set_rflags)(vcpu, rflags);
 }
 
-void kvm_set_rflags(struct kvm_vcpu *vcpu, unsigned long rflags)
+void kvm_set_rflags(struct kvm_vcpu *vcpu, x86_reg_t rflags)
 {
 	__kvm_set_rflags(vcpu, rflags);
 	kvm_make_request(KVM_REQ_EVENT, vcpu);
@@ -13479,7 +13479,7 @@ int kvm_handle_memory_failure(struct kvm_vcpu *vcpu, int r,
 }
 EXPORT_SYMBOL_FOR_KVM_INTERNAL(kvm_handle_memory_failure);
 
-int kvm_handle_invpcid(struct kvm_vcpu *vcpu, unsigned long type, gva_t gva)
+int kvm_handle_invpcid(struct kvm_vcpu *vcpu, x86_reg_t type, gva_t gva)
 {
 	bool pcid_enabled;
 	struct x86_exception e;

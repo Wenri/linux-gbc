@@ -177,7 +177,7 @@ static bool svm_gp_erratum_intercept = true;
 
 static u8 rsm_ins_bytes[] = "\x0f\xaa";
 
-static unsigned long iopm_base;
+static x86_reg_t iopm_base;
 
 DEFINE_PER_CPU(struct svm_cpu_data, svm_data);
 
@@ -291,7 +291,7 @@ static int __svm_skip_emulated_instruction(struct kvm_vcpu *vcpu,
 					   bool commit_side_effects)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
-	unsigned long old_rflags;
+	x86_reg_t old_rflags;
 
 	/*
 	 * SEV-ES does not expose the next RIP. The RIP update is controlled by
@@ -334,7 +334,7 @@ static int svm_update_soft_interrupt_rip(struct kvm_vcpu *vcpu, u8 vector)
 {
 	const int emul_type = EMULTYPE_SKIP | EMULTYPE_SKIP_SOFT_INT |
 			      EMULTYPE_SET_SOFT_INT_VECTOR(vector);
-	unsigned long rip, old_rip = kvm_rip_read(vcpu);
+	x86_reg_t rip, old_rip = kvm_rip_read(vcpu);
 	struct vcpu_svm *svm = to_svm(vcpu);
 
 	/*
@@ -1437,10 +1437,10 @@ static void svm_vcpu_put(struct kvm_vcpu *vcpu)
 	++vcpu->stat.host_state_reload;
 }
 
-static unsigned long svm_get_rflags(struct kvm_vcpu *vcpu)
+static x86_reg_t svm_get_rflags(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
-	unsigned long rflags = svm->vmcb->save.rflags;
+	x86_reg_t rflags = svm->vmcb->save.rflags;
 
 	if (svm->nmi_singlestep) {
 		/* Hide our flags if they were not set by the guest */
@@ -1452,7 +1452,7 @@ static unsigned long svm_get_rflags(struct kvm_vcpu *vcpu)
 	return rflags;
 }
 
-static void svm_set_rflags(struct kvm_vcpu *vcpu, unsigned long rflags)
+static void svm_set_rflags(struct kvm_vcpu *vcpu, x86_reg_t rflags)
 {
 	if (to_svm(vcpu)->nmi_singlestep)
 		rflags |= (X86_EFLAGS_TF | X86_EFLAGS_RF);
@@ -1691,7 +1691,7 @@ static void svm_set_gdt(struct kvm_vcpu *vcpu, struct desc_ptr *dt)
 	vmcb_mark_dirty(svm->vmcb, VMCB_DT);
 }
 
-static void sev_post_set_cr3(struct kvm_vcpu *vcpu, unsigned long cr3)
+static void sev_post_set_cr3(struct kvm_vcpu *vcpu, x86_reg_t cr3)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
 
@@ -1709,12 +1709,12 @@ static void sev_post_set_cr3(struct kvm_vcpu *vcpu, unsigned long cr3)
 	}
 }
 
-static bool svm_is_valid_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
+static bool svm_is_valid_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0)
 {
 	return true;
 }
 
-void svm_set_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
+void svm_set_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
 	u64 hcr0 = cr0;
@@ -1771,15 +1771,15 @@ void svm_set_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
 	}
 }
 
-static bool svm_is_valid_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
+static bool svm_is_valid_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4)
 {
 	return true;
 }
 
-void svm_set_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
+void svm_set_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4)
 {
-	unsigned long host_cr4_mce = cr4_read_shadow() & X86_CR4_MCE;
-	unsigned long old_cr4 = vcpu->arch.cr4;
+	x86_reg_t host_cr4_mce = cr4_read_shadow() & X86_CR4_MCE;
+	x86_reg_t old_cr4 = vcpu->arch.cr4;
 
 	vcpu->arch.cr4 = cr4;
 	if (!npt_enabled) {
@@ -1851,7 +1851,7 @@ static void new_asid(struct vcpu_svm *svm, struct svm_cpu_data *sd)
 	svm->asid = sd->next_asid++;
 }
 
-static void svm_set_dr6(struct kvm_vcpu *vcpu, unsigned long value)
+static void svm_set_dr6(struct kvm_vcpu *vcpu, x86_reg_t value)
 {
 	struct vmcb *vmcb = to_svm(vcpu)->vmcb;
 
@@ -1885,7 +1885,7 @@ static void svm_sync_dirty_debug_regs(struct kvm_vcpu *vcpu)
 	set_dr_intercepts(svm);
 }
 
-static void svm_set_dr7(struct kvm_vcpu *vcpu, unsigned long value)
+static void svm_set_dr7(struct kvm_vcpu *vcpu, x86_reg_t value)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
 
@@ -2496,10 +2496,10 @@ static int rsm_interception(struct kvm_vcpu *vcpu)
 }
 
 static bool check_selective_cr0_intercepted(struct kvm_vcpu *vcpu,
-					    unsigned long val)
+					    x86_reg_t val)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
-	unsigned long cr0 = vcpu->arch.cr0;
+	x86_reg_t cr0 = vcpu->arch.cr0;
 	bool ret = false;
 
 	if (!is_guest_mode(vcpu) ||
@@ -2523,7 +2523,7 @@ static int cr_interception(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
 	int reg, cr;
-	unsigned long val;
+	x86_reg_t val;
 	int err;
 
 	if (!static_cpu_has(X86_FEATURE_DECODEASSISTS))
@@ -2596,7 +2596,7 @@ static int cr_interception(struct kvm_vcpu *vcpu)
 static int cr_trap(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
-	unsigned long old_value, new_value;
+	x86_reg_t old_value, new_value;
 	unsigned int cr;
 	int ret = 0;
 
@@ -3196,7 +3196,7 @@ static int pause_interception(struct kvm_vcpu *vcpu)
 static int invpcid_interception(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
-	unsigned long type;
+	x86_reg_t type;
 	gva_t gva;
 
 	if (!guest_cpu_cap_has(vcpu, X86_FEATURE_INVPCID)) {
@@ -4573,7 +4573,7 @@ static void svm_load_mmu_pgd(struct kvm_vcpu *vcpu, hpa_t root_hpa,
 			     int root_level)
 {
 	struct vcpu_svm *svm = to_svm(vcpu);
-	unsigned long cr3;
+	x86_reg_t cr3;
 
 	if (npt_enabled) {
 		svm->vmcb->control.nested_cr3 = __sme_set(root_hpa);
@@ -4752,7 +4752,7 @@ static int svm_check_intercept(struct kvm_vcpu *vcpu,
 			icpt_info.exit_code += info->modrm_reg;
 		break;
 	case SVM_EXIT_WRITE_CR0: {
-		unsigned long cr0, val;
+		x86_reg_t cr0, val;
 
 		/*
 		 * Adjust the exit code accordingly if a CR other than CR0 is

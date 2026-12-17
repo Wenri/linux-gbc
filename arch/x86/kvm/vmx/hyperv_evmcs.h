@@ -126,7 +126,7 @@ struct evmcs_field {
 extern const struct evmcs_field vmcs_field_to_evmcs_1[];
 extern const unsigned int nr_evmcs_1_fields;
 
-static __always_inline int evmcs_field_offset(unsigned long field,
+static __always_inline int evmcs_field_offset(x86_reg_t field,
 					      u16 *clean_field)
 {
 	const struct evmcs_field *evmcs_field;
@@ -152,7 +152,7 @@ static __always_inline int evmcs_field_offset(unsigned long field,
 }
 
 static inline u64 evmcs_read_any(struct hv_enlightened_vmcs *evmcs,
-				 unsigned long field, u16 offset)
+				 x86_reg_t field, u16 offset)
 {
 	/*
 	 * vmcs12_read_any() doesn't care whether the supplied structure

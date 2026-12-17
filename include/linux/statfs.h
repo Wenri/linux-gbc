@@ -7,7 +7,7 @@
 #include <asm/byteorder.h>
 
 struct kstatfs {
-	long f_type;
+	__kernel_long_t f_type;
 	long f_bsize;
 	u64 f_blocks;
 	u64 f_bfree;

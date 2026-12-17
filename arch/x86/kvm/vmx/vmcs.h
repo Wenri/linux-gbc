@@ -30,11 +30,11 @@ DECLARE_PER_CPU(struct vmcs *, current_vmcs);
  * used as a write-through cache of the corresponding VMCS fields.
  */
 struct vmcs_host_state {
-	unsigned long cr3;	/* May not match real cr3 */
-	unsigned long cr4;	/* May not match real cr4 */
-	unsigned long gs_base;
-	unsigned long fs_base;
-	unsigned long rsp;
+	x86_reg_t cr3;	/* May not match real cr3 */
+	x86_reg_t cr4;	/* May not match real cr4 */
+	x86_reg_t gs_base;
+	x86_reg_t fs_base;
+	x86_reg_t rsp;
 
 	u16           fs_sel, gs_sel, ldt_sel;
 #ifdef CONFIG_X86_64
@@ -173,14 +173,14 @@ enum vmcs_field_width {
 	VMCS_FIELD_WIDTH_NATURAL_WIDTH = 3
 };
 
-static inline int vmcs_field_width(unsigned long field)
+static inline int vmcs_field_width(x86_reg_t field)
 {
 	if (0x1 & field)	/* the *_HIGH fields are all 32 bit */
 		return VMCS_FIELD_WIDTH_U32;
 	return (field >> 13) & 0x3;
 }
 
-static inline int vmcs_field_readonly(unsigned long field)
+static inline int vmcs_field_readonly(x86_reg_t field)
 {
 	return (((field >> 10) & 0x3) == 1);
 }
@@ -188,7 +188,7 @@ static inline int vmcs_field_readonly(unsigned long field)
 #define VMCS_FIELD_INDEX_SHIFT		(1)
 #define VMCS_FIELD_INDEX_MASK		GENMASK(9, 1)
 
-static inline unsigned int vmcs_field_index(unsigned long field)
+static inline unsigned int vmcs_field_index(x86_reg_t field)
 {
 	return (field & VMCS_FIELD_INDEX_MASK) >> VMCS_FIELD_INDEX_SHIFT;
 }

@@ -20,7 +20,7 @@ unsigned long unwind_get_return_address(struct unwind_state *state)
 }
 EXPORT_SYMBOL_GPL(unwind_get_return_address);
 
-unsigned long *unwind_get_return_address_ptr(struct unwind_state *state)
+x86_reg_t *unwind_get_return_address_ptr(struct unwind_state *state)
 {
 	if (unwind_done(state))
 		return NULL;
@@ -32,7 +32,7 @@ static void unwind_dump(struct unwind_state *state)
 {
 	static bool dumped_before = false;
 	bool prev_zero, zero = false;
-	unsigned long word, *sp;
+	x86_reg_t word, *sp;
 	struct stack_info stack_info = {0};
 	unsigned long visit_mask = 0;
 
@@ -77,9 +77,9 @@ static bool in_entry_code(unsigned long ip)
 	return addr >= __entry_text_start && addr < __entry_text_end;
 }
 
-static inline unsigned long *last_frame(struct unwind_state *state)
+static inline x86_reg_t *last_frame(struct unwind_state *state)
 {
-	return (unsigned long *)task_pt_regs(state->task) - 2;
+	return (x86_reg_t *)task_pt_regs(state->task) - 2;
 }
 
 static bool is_last_frame(struct unwind_state *state)
@@ -93,15 +93,15 @@ static bool is_last_frame(struct unwind_state *state)
 #define GCC_REALIGN_WORDS 1
 #endif
 
-static inline unsigned long *last_aligned_frame(struct unwind_state *state)
+static inline x86_reg_t *last_aligned_frame(struct unwind_state *state)
 {
 	return last_frame(state) - GCC_REALIGN_WORDS;
 }
 
 static bool is_last_aligned_frame(struct unwind_state *state)
 {
-	unsigned long *last_bp = last_frame(state);
-	unsigned long *aligned_bp = last_aligned_frame(state);
+	x86_reg_t *last_bp = last_frame(state);
+	x86_reg_t *aligned_bp = last_aligned_frame(state);
 
 	/*
 	 * GCC can occasionally decide to realign the stack pointer and change
@@ -131,8 +131,8 @@ static bool is_last_aligned_frame(struct unwind_state *state)
 
 static bool is_last_ftrace_frame(struct unwind_state *state)
 {
-	unsigned long *last_bp = last_frame(state);
-	unsigned long *last_ftrace_bp = last_bp - 3;
+	x86_reg_t *last_bp = last_frame(state);
+	x86_reg_t *last_ftrace_bp = last_bp - 3;
 
 	/*
 	 * When unwinding from an ftrace handler of a function called by entry
@@ -162,7 +162,7 @@ static bool is_last_task_frame(struct unwind_state *state)
  * pt_regs on the stack.  See ENCODE_FRAME_POINTER.
  */
 #ifdef CONFIG_X86_64
-static struct pt_regs *decode_frame_pointer(unsigned long *bp)
+static struct pt_regs *decode_frame_pointer(x86_reg_t *bp)
 {
 	unsigned long regs = (unsigned long)bp;
 
@@ -172,7 +172,7 @@ static struct pt_regs *decode_frame_pointer(unsigned long *bp)
 	return (struct pt_regs *)(regs & ~0x1);
 }
 #else
-static struct pt_regs *decode_frame_pointer(unsigned long *bp)
+static struct pt_regs *decode_frame_pointer(x86_reg_t *bp)
 {
 	unsigned long regs = (unsigned long)bp;
 
@@ -194,7 +194,7 @@ static struct pt_regs *decode_frame_pointer(unsigned long *bp)
  */
 __no_kmsan_checks
 static bool update_stack_state(struct unwind_state *state,
-			       unsigned long *next_bp)
+			       x86_reg_t *next_bp)
 {
 	struct stack_info *info = &state->stack_info;
 	enum stack_type prev_type = info->type;
@@ -210,7 +210,7 @@ static bool update_stack_state(struct unwind_state *state,
 	/* Is the next frame pointer an encoded pointer to pt_regs? */
 	regs = decode_frame_pointer(next_bp);
 	if (regs) {
-		frame = (unsigned long *)regs;
+		frame = (x86_reg_t *)regs;
 		len = sizeof(*regs);
 		state->got_irq = true;
 	} else {
@@ -264,7 +264,7 @@ __no_kmsan_checks
 bool unwind_next_frame(struct unwind_state *state)
 {
 	struct pt_regs *regs;
-	unsigned long *next_bp;
+	x86_reg_t *next_bp;
 
 	if (unwind_done(state))
 		return false;
@@ -371,9 +371,9 @@ the_end:
 EXPORT_SYMBOL_GPL(unwind_next_frame);
 
 void __unwind_start(struct unwind_state *state, struct task_struct *task,
-		    struct pt_regs *regs, unsigned long *first_frame)
+		    struct pt_regs *regs, x86_reg_t *first_frame)
 {
-	unsigned long *bp;
+	x86_reg_t *bp;
 
 	memset(state, 0, sizeof(*state));
 	state->task = task;
@@ -391,7 +391,7 @@ void __unwind_start(struct unwind_state *state, struct task_struct *task,
 	 * If we crash with IP==0, the last successfully executed instruction
 	 * was probably an indirect function call with a NULL function pointer.
 	 * That means that SP points into the middle of an incomplete frame:
-	 * *SP is a return pointer, and *(SP-sizeof(unsigned long)) is where we
+	 * *SP is a return pointer, and *(SP-sizeof(x86_reg_t)) is where we
 	 * would have written a frame pointer if we hadn't crashed.
 	 * Pretend that the frame is complete and that BP points to it, but save
 	 * the real BP so that we can use it when looking for the next frame.

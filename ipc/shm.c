@@ -944,8 +944,8 @@ static void shm_add_rss_swap(struct shmid_kernel *shp,
 /*
  * Called with shm_ids.rwsem held as a reader
  */
-static void shm_get_stat(struct ipc_namespace *ns, unsigned long *rss,
-		unsigned long *swp)
+static void shm_get_stat(struct ipc_namespace *ns, __kernel_ulong_t *rss,
+		__kernel_ulong_t *swp)
 {
 	int next_id;
 	int total, in_use;

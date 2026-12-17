@@ -614,7 +614,7 @@ static int __mlock_posix_error_return(long retval)
 static __must_check int do_mlock(unsigned long start, size_t len, vm_flags_t flags)
 {
 	unsigned long locked;
-	unsigned long lock_limit;
+	__kernel_ulong_t lock_limit;
 	int error = -ENOMEM;
 
 	start = untagged_addr(start);
@@ -746,7 +746,7 @@ out:
 
 SYSCALL_DEFINE1(mlockall, int, flags)
 {
-	unsigned long lock_limit;
+	__kernel_ulong_t lock_limit;
 	int ret;
 
 	if (!flags || (flags & ~(MCL_CURRENT | MCL_FUTURE | MCL_ONFAULT)) ||

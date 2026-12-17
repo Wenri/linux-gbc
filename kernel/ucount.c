@@ -331,7 +331,7 @@ dec_unwind:
 	return 0;
 }
 
-bool is_rlimit_overlimit(struct ucounts *ucounts, enum rlimit_type type, unsigned long rlimit)
+bool is_rlimit_overlimit(struct ucounts *ucounts, enum rlimit_type type, __kernel_ulong_t rlimit)
 {
 	struct ucounts *iter;
 	long max = rlimit;

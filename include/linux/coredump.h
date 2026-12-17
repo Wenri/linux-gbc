@@ -19,7 +19,7 @@ struct core_vma_metadata {
 struct coredump_params {
 	const kernel_siginfo_t *siginfo;
 	struct file *file;
-	unsigned long limit;
+	__kernel_ulong_t limit;
 	unsigned long mm_flags;
 	int cpu;
 	loff_t written;

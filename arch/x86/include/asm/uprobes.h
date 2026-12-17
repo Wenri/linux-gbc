@@ -56,7 +56,7 @@ struct arch_uprobe {
 
 struct arch_uprobe_task {
 #ifdef CONFIG_X86_64
-	unsigned long			saved_scratch_register;
+	x86_reg_t			saved_scratch_register;
 #endif
 	unsigned int			saved_trap_nr;
 	unsigned int			saved_tf;

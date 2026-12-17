@@ -3,7 +3,7 @@
 #define _ASM_X86_INVPCID
 
 static inline void __invpcid(unsigned long pcid, unsigned long addr,
-			     unsigned long type)
+			     x86_reg_t type)
 {
 	struct { u64 d[2]; } desc = { { pcid, addr } };
 

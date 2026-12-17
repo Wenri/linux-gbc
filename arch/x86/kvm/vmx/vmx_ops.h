@@ -10,12 +10,12 @@
 #include "vmcs.h"
 #include "../x86.h"
 
-void vmread_error(unsigned long field);
-void vmwrite_error(unsigned long field, unsigned long value);
+void vmread_error(x86_reg_t field);
+void vmwrite_error(x86_reg_t field, x86_reg_t value);
 void vmclear_error(struct vmcs *vmcs, u64 phys_addr);
 void vmptrld_error(struct vmcs *vmcs, u64 phys_addr);
-void invvpid_error(unsigned long ext, u16 vpid, gva_t gva);
-void invept_error(unsigned long ext, u64 eptp);
+void invvpid_error(x86_reg_t ext, u16 vpid, gva_t gva);
+void invept_error(x86_reg_t ext, u64 eptp);
 
 #ifndef CONFIG_CC_HAS_ASM_GOTO_OUTPUT
 /*
@@ -28,7 +28,7 @@ void invept_error(unsigned long ext, u64 eptp);
  * code; there is no way to tell the compiler to pass params on the stack for
  * 64-bit targets.
  *
- * void vmread_error_trampoline(unsigned long field, bool fault);
+ * void vmread_error_trampoline(x86_reg_t field, bool fault);
  */
 extern unsigned long vmread_error_trampoline;
 
@@ -36,11 +36,11 @@ extern unsigned long vmread_error_trampoline;
  * The second VMREAD error trampoline, called from the assembly trampoline,
  * exists primarily to enable instrumentation for the VM-Fail path.
  */
-void vmread_error_trampoline2(unsigned long field, bool fault);
+void vmread_error_trampoline2(x86_reg_t field, bool fault);
 
 #endif
 
-static __always_inline void vmcs_check16(unsigned long field)
+static __always_inline void vmcs_check16(x86_reg_t field)
 {
 	BUILD_BUG_ON_MSG(__builtin_constant_p(field) && ((field) & 0x6001) == 0x2000,
 			 "16-bit accessor invalid for 64-bit field");
@@ -52,7 +52,7 @@ static __always_inline void vmcs_check16(unsigned long field)
 			 "16-bit accessor invalid for natural width field");
 }
 
-static __always_inline void vmcs_check32(unsigned long field)
+static __always_inline void vmcs_check32(x86_reg_t field)
 {
 	BUILD_BUG_ON_MSG(__builtin_constant_p(field) && ((field) & 0x6000) == 0,
 			 "32-bit accessor invalid for 16-bit field");
@@ -64,7 +64,7 @@ static __always_inline void vmcs_check32(unsigned long field)
 			 "32-bit accessor invalid for natural width field");
 }
 
-static __always_inline void vmcs_check64(unsigned long field)
+static __always_inline void vmcs_check64(x86_reg_t field)
 {
 	BUILD_BUG_ON_MSG(__builtin_constant_p(field) && ((field) & 0x6000) == 0,
 			 "64-bit accessor invalid for 16-bit field");
@@ -76,7 +76,7 @@ static __always_inline void vmcs_check64(unsigned long field)
 			 "64-bit accessor invalid for natural width field");
 }
 
-static __always_inline void vmcs_checkl(unsigned long field)
+static __always_inline void vmcs_checkl(x86_reg_t field)
 {
 	BUILD_BUG_ON_MSG(__builtin_constant_p(field) && ((field) & 0x6000) == 0,
 			 "Natural width accessor invalid for 16-bit field");
@@ -88,9 +88,9 @@ static __always_inline void vmcs_checkl(unsigned long field)
 			 "Natural width accessor invalid for 32-bit field");
 }
 
-static __always_inline unsigned long __vmcs_readl(unsigned long field)
+static __always_inline x86_reg_t __vmcs_readl(x86_reg_t field)
 {
-	unsigned long value;
+	x86_reg_t value;
 
 #ifdef CONFIG_CC_HAS_ASM_GOTO_OUTPUT
 
@@ -152,7 +152,7 @@ do_exception:
 #endif /* CONFIG_CC_HAS_ASM_GOTO_OUTPUT */
 }
 
-static __always_inline u16 vmcs_read16(unsigned long field)
+static __always_inline u16 vmcs_read16(x86_reg_t field)
 {
 	vmcs_check16(field);
 	if (kvm_is_using_evmcs())
@@ -160,7 +160,7 @@ static __always_inline u16 vmcs_read16(unsigned long field)
 	return __vmcs_readl(field);
 }
 
-static __always_inline u32 vmcs_read32(unsigned long field)
+static __always_inline u32 vmcs_read32(x86_reg_t field)
 {
 	vmcs_check32(field);
 	if (kvm_is_using_evmcs())
@@ -168,7 +168,7 @@ static __always_inline u32 vmcs_read32(unsigned long field)
 	return __vmcs_readl(field);
 }
 
-static __always_inline u64 vmcs_read64(unsigned long field)
+static __always_inline u64 vmcs_read64(x86_reg_t field)
 {
 	vmcs_check64(field);
 	if (kvm_is_using_evmcs())
@@ -180,7 +180,7 @@ static __always_inline u64 vmcs_read64(unsigned long field)
 #endif
 }
 
-static __always_inline unsigned long vmcs_readl(unsigned long field)
+static __always_inline x86_reg_t vmcs_readl(x86_reg_t field)
 {
 	vmcs_checkl(field);
 	if (kvm_is_using_evmcs())
@@ -222,12 +222,12 @@ fault:									\
 	kvm_spurious_fault();						\
 } while (0)
 
-static __always_inline void __vmcs_writel(unsigned long field, unsigned long value)
+static __always_inline void __vmcs_writel(x86_reg_t field, x86_reg_t value)
 {
 	vmx_asm2(vmwrite, "r"(field), "rm"(value), field, value);
 }
 
-static __always_inline void vmcs_write16(unsigned long field, u16 value)
+static __always_inline void vmcs_write16(x86_reg_t field, u16 value)
 {
 	vmcs_check16(field);
 	if (kvm_is_using_evmcs())
@@ -236,7 +236,7 @@ static __always_inline void vmcs_write16(unsigned long field, u16 value)
 	__vmcs_writel(field, value);
 }
 
-static __always_inline void vmcs_write32(unsigned long field, u32 value)
+static __always_inline void vmcs_write32(x86_reg_t field, u32 value)
 {
 	vmcs_check32(field);
 	if (kvm_is_using_evmcs())
@@ -245,7 +245,7 @@ static __always_inline void vmcs_write32(unsigned long field, u32 value)
 	__vmcs_writel(field, value);
 }
 
-static __always_inline void vmcs_write64(unsigned long field, u64 value)
+static __always_inline void vmcs_write64(x86_reg_t field, u64 value)
 {
 	vmcs_check64(field);
 	if (kvm_is_using_evmcs())
@@ -257,7 +257,7 @@ static __always_inline void vmcs_write64(unsigned long field, u64 value)
 #endif
 }
 
-static __always_inline void vmcs_writel(unsigned long field, unsigned long value)
+static __always_inline void vmcs_writel(x86_reg_t field, x86_reg_t value)
 {
 	vmcs_checkl(field);
 	if (kvm_is_using_evmcs())
@@ -266,7 +266,7 @@ static __always_inline void vmcs_writel(unsigned long field, unsigned long value
 	__vmcs_writel(field, value);
 }
 
-static __always_inline void vmcs_clear_bits(unsigned long field, u32 mask)
+static __always_inline void vmcs_clear_bits(x86_reg_t field, u32 mask)
 {
 	BUILD_BUG_ON_MSG(__builtin_constant_p(field) && ((field) & 0x6000) == 0x2000,
 			 "vmcs_clear_bits does not support 64-bit fields");
@@ -276,7 +276,7 @@ static __always_inline void vmcs_clear_bits(unsigned long field, u32 mask)
 	__vmcs_writel(field, __vmcs_readl(field) & ~mask);
 }
 
-static __always_inline void vmcs_set_bits(unsigned long field, u32 mask)
+static __always_inline void vmcs_set_bits(x86_reg_t field, u32 mask)
 {
 	BUILD_BUG_ON_MSG(__builtin_constant_p(field) && ((field) & 0x6000) == 0x2000,
 			 "vmcs_set_bits does not support 64-bit fields");
@@ -303,7 +303,7 @@ static inline void vmcs_load(struct vmcs *vmcs)
 	vmx_asm1(vmptrld, "m"(phys_addr), vmcs, phys_addr);
 }
 
-static inline void __invvpid(unsigned long ext, u16 vpid, gva_t gva)
+static inline void __invvpid(x86_reg_t ext, u16 vpid, gva_t gva)
 {
 	struct {
 		u64 vpid : 16;
@@ -314,7 +314,7 @@ static inline void __invvpid(unsigned long ext, u16 vpid, gva_t gva)
 	vmx_asm2(invvpid, "r"(ext), "m"(operand), ext, vpid, gva);
 }
 
-static inline void __invept(unsigned long ext, u64 eptp)
+static inline void __invept(x86_reg_t ext, u64 eptp)
 {
 	struct {
 		u64 eptp;

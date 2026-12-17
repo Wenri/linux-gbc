@@ -142,7 +142,7 @@ struct trap_info {
     uint8_t       vector;  /* exception vector                              */
     uint8_t       flags;   /* 0-3: privilege level; 4: clear event enable?  */
     uint16_t      cs;      /* code selector                                 */
-    unsigned long address; /* code offset                                   */
+    xen_ulong_t address; /* code offset                                   */
 };
 DEFINE_GUEST_HANDLE_STRUCT(trap_info);
 
@@ -151,7 +151,7 @@ struct arch_shared_info {
 	 * Number of valid entries in the p2m table(s) anchored at
 	 * pfn_to_mfn_frame_list_list and/or p2m_vaddr.
 	 */
-	unsigned long max_pfn;
+	xen_ulong_t max_pfn;
 	/*
 	 * Frame containing list of mfns containing list of mfns containing p2m.
 	 * A value of 0 indicates it has not yet been set up, ~0 indicates it
@@ -160,7 +160,7 @@ struct arch_shared_info {
 	 * at p2m_vaddr is to be used.
 	 */
 	xen_pfn_t pfn_to_mfn_frame_list_list;
-	unsigned long nmi_reason;
+	xen_ulong_t nmi_reason;
 	/*
 	 * Following three fields are valid if p2m_cr3 contains a value
 	 * different from 0.
@@ -179,9 +179,9 @@ struct arch_shared_info {
 	 * Modifying a p2m element in the linear p2m list is allowed via an
 	 * atomic write only.
 	 */
-	unsigned long p2m_cr3;		/* cr3 value of the p2m address space */
-	unsigned long p2m_vaddr;	/* virtual address of the p2m list */
-	unsigned long p2m_generation;	/* generation count of p2m mapping */
+	xen_ulong_t p2m_cr3;		/* cr3 value of the p2m address space */
+	xen_ulong_t p2m_vaddr;	/* virtual address of the p2m list */
+	xen_ulong_t p2m_generation;	/* generation count of p2m mapping */
 #ifdef CONFIG_X86_32
 	uint32_t wc_sec_hi;
 #endif
@@ -225,26 +225,26 @@ struct vcpu_guest_context {
 #define VGCF_syscall_disables_events   (1<<_VGCF_syscall_disables_events)
 #define _VGCF_online                   5
 #define VGCF_online                    (1<<_VGCF_online)
-    unsigned long flags;                    /* VGCF_* flags                 */
+    xen_ulong_t flags;                    /* VGCF_* flags                 */
     struct cpu_user_regs user_regs;         /* User-level CPU registers     */
     struct trap_info trap_ctxt[256];        /* Virtual IDT                  */
-    unsigned long ldt_base, ldt_ents;       /* LDT (linear address, # ents) */
-    unsigned long gdt_frames[16], gdt_ents; /* GDT (machine frames, # ents) */
-    unsigned long kernel_ss, kernel_sp;     /* Virtual TSS (only SS1/SP1)   */
+    xen_ulong_t ldt_base, ldt_ents;       /* LDT (linear address, # ents) */
+    xen_ulong_t gdt_frames[16], gdt_ents; /* GDT (machine frames, # ents) */
+    xen_ulong_t kernel_ss, kernel_sp;     /* Virtual TSS (only SS1/SP1)   */
     /* NB. User pagetable on x86/64 is placed in ctrlreg[1]. */
-    unsigned long ctrlreg[8];               /* CR0-CR7 (control registers)  */
-    unsigned long debugreg[8];              /* DB0-DB7 (debug registers)    */
+    xen_ulong_t ctrlreg[8];               /* CR0-CR7 (control registers)  */
+    xen_ulong_t debugreg[8];              /* DB0-DB7 (debug registers)    */
 #ifdef __i386__
-    unsigned long event_callback_cs;        /* CS:EIP of event callback     */
-    unsigned long event_callback_eip;
-    unsigned long failsafe_callback_cs;     /* CS:EIP of failsafe callback  */
-    unsigned long failsafe_callback_eip;
+    xen_ulong_t event_callback_cs;        /* CS:EIP of event callback     */
+    xen_ulong_t event_callback_eip;
+    xen_ulong_t failsafe_callback_cs;     /* CS:EIP of failsafe callback  */
+    xen_ulong_t failsafe_callback_eip;
 #else
-    unsigned long event_callback_eip;
-    unsigned long failsafe_callback_eip;
-    unsigned long syscall_callback_eip;
+    xen_ulong_t event_callback_eip;
+    xen_ulong_t failsafe_callback_eip;
+    xen_ulong_t syscall_callback_eip;
 #endif
-    unsigned long vm_assist;                /* VMASST_TYPE_* bitmap */
+    xen_ulong_t vm_assist;                /* VMASST_TYPE_* bitmap */
 #ifdef __x86_64__
     /* Segment base addresses. */
     uint64_t      fs_base;

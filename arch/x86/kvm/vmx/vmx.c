@@ -533,13 +533,13 @@ do {					\
 	pr_warn_ratelimited(fmt);	\
 } while (0)
 
-noinline void vmread_error(unsigned long field)
+noinline void vmread_error(x86_reg_t field)
 {
 	vmx_insn_failed("vmread failed: field=%lx\n", field);
 }
 
 #ifndef CONFIG_CC_HAS_ASM_GOTO_OUTPUT
-noinstr void vmread_error_trampoline2(unsigned long field, bool fault)
+noinstr void vmread_error_trampoline2(x86_reg_t field, bool fault)
 {
 	if (fault) {
 		kvm_spurious_fault();
@@ -551,7 +551,7 @@ noinstr void vmread_error_trampoline2(unsigned long field, bool fault)
 }
 #endif
 
-noinline void vmwrite_error(unsigned long field, unsigned long value)
+noinline void vmwrite_error(x86_reg_t field, x86_reg_t value)
 {
 	vmx_insn_failed("vmwrite failed: field=%lx val=%lx err=%u\n",
 			field, value, vmcs_read32(VM_INSTRUCTION_ERROR));
@@ -569,13 +569,13 @@ noinline void vmptrld_error(struct vmcs *vmcs, u64 phys_addr)
 			vmcs, phys_addr, vmcs_read32(VM_INSTRUCTION_ERROR));
 }
 
-noinline void invvpid_error(unsigned long ext, u16 vpid, gva_t gva)
+noinline void invvpid_error(x86_reg_t ext, u16 vpid, gva_t gva)
 {
 	vmx_insn_failed("invvpid failed: ext=0x%lx vpid=%u gva=0x%lx\n",
 			ext, vpid, gva);
 }
 
-noinline void invept_error(unsigned long ext, u64 eptp)
+noinline void invept_error(x86_reg_t ext, u64 eptp)
 {
 	vmx_insn_failed("invept failed: ext=0x%lx eptp=%llx\n", ext, eptp);
 }
@@ -619,7 +619,7 @@ static const struct kvm_vmx_segment_field {
 };
 
 
-static unsigned long host_idt_base;
+static x86_reg_t host_idt_base;
 
 #if IS_ENABLED(CONFIG_HYPERV)
 static bool __read_mostly enlightened_vmcs = true;
@@ -898,9 +898,9 @@ static u16 vmx_read_guest_seg_selector(struct vcpu_vmx *vmx, unsigned seg)
 	return *p;
 }
 
-static ulong vmx_read_guest_seg_base(struct vcpu_vmx *vmx, unsigned seg)
+static x86_reg_t vmx_read_guest_seg_base(struct vcpu_vmx *vmx, unsigned seg)
 {
-	ulong *p = &vmx->segment_cache.seg[seg].base;
+	x86_reg_t *p = &vmx->segment_cache.seg[seg].base;
 
 	if (!vmx_segment_cache_test_set(vmx, seg, SEG_FIELD_BASE))
 		*p = vmcs_readl(kvm_vmx_segment_fields[seg].base);
@@ -1024,7 +1024,7 @@ unsigned int __vmx_vcpu_run_flags(struct vcpu_vmx *vmx)
 }
 
 static __always_inline void clear_atomic_switch_msr_special(struct vcpu_vmx *vmx,
-		unsigned long entry, unsigned long exit)
+		x86_reg_t entry, x86_reg_t exit)
 {
 	vm_entry_controls_clearbit(vmx, entry);
 	vm_exit_controls_clearbit(vmx, exit);
@@ -1042,7 +1042,7 @@ static int vmx_find_loadstore_msr_slot(struct vmx_msrs *m, u32 msr)
 }
 
 static void vmx_remove_auto_msr(struct vmx_msrs *m, u32 msr,
-				unsigned long vmcs_count_field)
+				x86_reg_t vmcs_count_field)
 {
 	int i;
 
@@ -1083,8 +1083,8 @@ static void clear_atomic_switch_msr(struct vcpu_vmx *vmx, unsigned msr)
 }
 
 static __always_inline void add_atomic_switch_msr_special(struct vcpu_vmx *vmx,
-		unsigned long entry, unsigned long exit,
-		unsigned long guest_val_vmcs, unsigned long host_val_vmcs,
+		x86_reg_t entry, x86_reg_t exit,
+		x86_reg_t guest_val_vmcs, x86_reg_t host_val_vmcs,
 		u64 guest_val, u64 host_val)
 {
 	vmcs_write64(guest_val_vmcs, guest_val);
@@ -1095,7 +1095,7 @@ static __always_inline void add_atomic_switch_msr_special(struct vcpu_vmx *vmx,
 }
 
 static void vmx_add_auto_msr(struct vmx_msrs *m, u32 msr, u64 value,
-			     unsigned long vmcs_count_field, struct kvm *kvm)
+			     x86_reg_t vmcs_count_field, struct kvm *kvm)
 {
 	int i;
 
@@ -1222,10 +1222,10 @@ static void vmx_remove_autostore_msr(struct vcpu_vmx *vmx, u32 msr)
  * VMCS rather than the segment table.  KVM uses this helper to figure
  * out the current bases to poke them into the VMCS before entry.
  */
-static unsigned long segment_base(u16 selector)
+static x86_reg_t segment_base(u16 selector)
 {
 	struct desc_struct *table;
-	unsigned long v;
+	x86_reg_t v;
 
 	if (!(selector & ~SEGMENT_RPL_MASK))
 		return 0;
@@ -1321,7 +1321,7 @@ static void pt_guest_exit(struct vcpu_vmx *vmx)
 }
 
 void vmx_set_host_fs_gs(struct vmcs_host_state *host, u16 fs_sel, u16 gs_sel,
-			unsigned long fs_base, unsigned long gs_base)
+			x86_reg_t fs_base, x86_reg_t gs_base)
 {
 	if (unlikely(fs_sel != host->fs_sel)) {
 		if (!(fs_sel & 7))
@@ -1355,7 +1355,7 @@ void vmx_prepare_switch_to_guest(struct kvm_vcpu *vcpu)
 #ifdef CONFIG_X86_64
 	int cpu = raw_smp_processor_id();
 #endif
-	unsigned long fs_base, gs_base;
+	x86_reg_t fs_base, gs_base;
 	u16 fs_sel, gs_sel;
 	int i;
 
@@ -1641,10 +1641,10 @@ bool vmx_emulation_required(struct kvm_vcpu *vcpu)
 	return emulate_invalid_guest_state && !vmx_guest_state_valid(vcpu);
 }
 
-unsigned long vmx_get_rflags(struct kvm_vcpu *vcpu)
+x86_reg_t vmx_get_rflags(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
-	unsigned long rflags, save_rflags;
+	x86_reg_t rflags, save_rflags;
 
 	if (!kvm_register_is_available(vcpu, VCPU_EXREG_RFLAGS)) {
 		kvm_register_mark_available(vcpu, VCPU_EXREG_RFLAGS);
@@ -1659,10 +1659,10 @@ unsigned long vmx_get_rflags(struct kvm_vcpu *vcpu)
 	return vmx->rflags;
 }
 
-void vmx_set_rflags(struct kvm_vcpu *vcpu, unsigned long rflags)
+void vmx_set_rflags(struct kvm_vcpu *vcpu, x86_reg_t rflags)
 {
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
-	unsigned long old_rflags;
+	x86_reg_t old_rflags;
 
 	/*
 	 * Unlike CR0 and CR4, RFLAGS handling requires checking if the vCPU
@@ -1821,7 +1821,7 @@ int vmx_check_emulate_instruction(struct kvm_vcpu *vcpu, int emul_type,
 static int skip_emulated_instruction(struct kvm_vcpu *vcpu)
 {
 	union vmx_exit_reason exit_reason = vmx_get_exit_reason(vcpu);
-	unsigned long rip, orig_rip;
+	x86_reg_t rip, orig_rip;
 	u32 instr_len;
 
 	/*
@@ -2307,7 +2307,7 @@ static u64 nested_vmx_truncate_sysenter_addr(struct kvm_vcpu *vcpu,
 	if (!guest_cpu_cap_has(vcpu, X86_FEATURE_LM))
 		return (u32)data;
 #endif
-	return (unsigned long)data;
+	return (x86_reg_t)data;
 }
 
 u64 vmx_get_supported_debugctl(struct kvm_vcpu *vcpu, bool host_initiated)
@@ -2651,7 +2651,7 @@ int vmx_set_msr(struct kvm_vcpu *vcpu, struct msr_data *msr_info)
 
 void vmx_cache_reg(struct kvm_vcpu *vcpu, enum kvm_reg reg)
 {
-	unsigned long guest_owned_bits;
+	x86_reg_t guest_owned_bits;
 
 	kvm_register_mark_available(vcpu, reg);
 
@@ -3209,7 +3209,7 @@ static void fix_pmode_seg(struct kvm_vcpu *vcpu, int seg,
 
 static void enter_pmode(struct kvm_vcpu *vcpu)
 {
-	unsigned long flags;
+	x86_reg_t flags;
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
 
 	/*
@@ -3279,7 +3279,7 @@ static void fix_rmode_seg(int seg, struct kvm_segment *save)
 
 static void enter_rmode(struct kvm_vcpu *vcpu)
 {
-	unsigned long flags;
+	x86_reg_t flags;
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
 	struct kvm_vmx *kvm_vmx = to_kvm_vmx(vcpu->kvm);
 
@@ -3507,7 +3507,7 @@ void ept_save_pdptrs(struct kvm_vcpu *vcpu)
 #define CR3_EXITING_BITS (CPU_BASED_CR3_LOAD_EXITING | \
 			  CPU_BASED_CR3_STORE_EXITING)
 
-bool vmx_is_valid_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
+bool vmx_is_valid_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0)
 {
 	if (is_guest_mode(vcpu))
 		return nested_guest_cr0_valid(vcpu, cr0);
@@ -3518,10 +3518,10 @@ bool vmx_is_valid_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
 	return true;
 }
 
-void vmx_set_cr0(struct kvm_vcpu *vcpu, unsigned long cr0)
+void vmx_set_cr0(struct kvm_vcpu *vcpu, x86_reg_t cr0)
 {
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
-	unsigned long hw_cr0, old_cr0_pg;
+	x86_reg_t hw_cr0, old_cr0_pg;
 	u32 tmp;
 
 	old_cr0_pg = kvm_read_cr0_bits(vcpu, X86_CR0_PG);
@@ -3618,7 +3618,7 @@ void vmx_load_mmu_pgd(struct kvm_vcpu *vcpu, hpa_t root_hpa, int root_level)
 {
 	struct kvm *kvm = vcpu->kvm;
 	bool update_guest_cr3 = true;
-	unsigned long guest_cr3;
+	x86_reg_t guest_cr3;
 
 	if (enable_ept) {
 		KVM_MMU_WARN_ON(root_to_sp(root_hpa) &&
@@ -3643,7 +3643,7 @@ void vmx_load_mmu_pgd(struct kvm_vcpu *vcpu, hpa_t root_hpa, int root_level)
 		vmcs_writel(GUEST_CR3, guest_cr3);
 }
 
-bool vmx_is_valid_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
+bool vmx_is_valid_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4)
 {
 	/*
 	 * We operate under the default treatment of SMM, so VMX cannot be
@@ -3659,11 +3659,11 @@ bool vmx_is_valid_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
 	return true;
 }
 
-void vmx_set_cr4(struct kvm_vcpu *vcpu, unsigned long cr4)
+void vmx_set_cr4(struct kvm_vcpu *vcpu, x86_reg_t cr4)
 {
-	unsigned long old_cr4 = kvm_read_cr4(vcpu);
+	x86_reg_t old_cr4 = kvm_read_cr4(vcpu);
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
-	unsigned long hw_cr4;
+	x86_reg_t hw_cr4;
 
 	/*
 	 * Pass through host's Machine Check Enable value to hw_cr4, which
@@ -4531,8 +4531,8 @@ void vmx_deliver_interrupt(struct kvm_lapic *apic, int delivery_mode,
 void vmx_set_constant_host_state(struct vcpu_vmx *vmx)
 {
 	u32 low32, high32;
-	unsigned long tmpl;
-	unsigned long cr0, cr3, cr4;
+	x86_reg_t tmpl;
+	x86_reg_t cr0, cr3, cr4;
 
 	cr0 = read_cr0();
 	WARN_ON(cr0 & X86_CR0_TS);
@@ -5453,7 +5453,7 @@ static bool is_xfd_nm_fault(struct kvm_vcpu *vcpu)
 
 static int vmx_handle_page_fault(struct kvm_vcpu *vcpu, u32 error_code)
 {
-	unsigned long cr2 = vmx_get_exit_qual(vcpu);
+	x86_reg_t cr2 = vmx_get_exit_qual(vcpu);
 
 	if (vcpu->arch.apf.host_apf_flags)
 		goto handle_pf;
@@ -5497,7 +5497,7 @@ static int handle_exception_nmi(struct kvm_vcpu *vcpu)
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
 	struct kvm_run *kvm_run = vcpu->run;
 	u32 intr_info, ex_no, error_code;
-	unsigned long dr6;
+	x86_reg_t dr6;
 	u32 vect_info;
 
 	vect_info = vmx->idt_vectoring_info;
@@ -5654,7 +5654,7 @@ static int handle_triple_fault(struct kvm_vcpu *vcpu)
 
 static int handle_io(struct kvm_vcpu *vcpu)
 {
-	unsigned long exit_qualification;
+	x86_reg_t exit_qualification;
 	int size, in, string;
 	unsigned port;
 
@@ -5684,11 +5684,11 @@ void vmx_patch_hypercall(struct kvm_vcpu *vcpu, unsigned char *hypercall)
 }
 
 /* called to set cr0 as appropriate for a mov-to-cr0 exit. */
-static int handle_set_cr0(struct kvm_vcpu *vcpu, unsigned long val)
+static int handle_set_cr0(struct kvm_vcpu *vcpu, x86_reg_t val)
 {
 	if (is_guest_mode(vcpu)) {
 		struct vmcs12 *vmcs12 = get_vmcs12(vcpu);
-		unsigned long orig_val = val;
+		x86_reg_t orig_val = val;
 
 		/*
 		 * We get here when L2 changed cr0 in a way that did not change
@@ -5710,11 +5710,11 @@ static int handle_set_cr0(struct kvm_vcpu *vcpu, unsigned long val)
 	}
 }
 
-static int handle_set_cr4(struct kvm_vcpu *vcpu, unsigned long val)
+static int handle_set_cr4(struct kvm_vcpu *vcpu, x86_reg_t val)
 {
 	if (is_guest_mode(vcpu)) {
 		struct vmcs12 *vmcs12 = get_vmcs12(vcpu);
-		unsigned long orig_val = val;
+		x86_reg_t orig_val = val;
 
 		/* analogously to handle_set_cr0 */
 		val = (val & ~vmcs12->cr4_guest_host_mask) |
@@ -5741,7 +5741,7 @@ static int handle_desc(struct kvm_vcpu *vcpu)
 
 static int handle_cr(struct kvm_vcpu *vcpu)
 {
-	unsigned long exit_qualification, val;
+	x86_reg_t exit_qualification, val;
 	int cr;
 	int reg;
 	int err;
@@ -5821,7 +5821,7 @@ static int handle_cr(struct kvm_vcpu *vcpu)
 
 static int handle_dr(struct kvm_vcpu *vcpu)
 {
-	unsigned long exit_qualification;
+	x86_reg_t exit_qualification;
 	int dr, dr7, reg;
 	int err = 1;
 
@@ -5898,7 +5898,7 @@ void vmx_sync_dirty_debug_regs(struct kvm_vcpu *vcpu)
 	set_debugreg(DR6_RESERVED, 6);
 }
 
-void vmx_set_dr7(struct kvm_vcpu *vcpu, unsigned long val)
+void vmx_set_dr7(struct kvm_vcpu *vcpu, x86_reg_t val)
 {
 	vmcs_writel(GUEST_DR7, val);
 }
@@ -5921,7 +5921,7 @@ static int handle_interrupt_window(struct kvm_vcpu *vcpu)
 
 static int handle_invlpg(struct kvm_vcpu *vcpu)
 {
-	unsigned long exit_qualification = vmx_get_exit_qual(vcpu);
+	x86_reg_t exit_qualification = vmx_get_exit_qual(vcpu);
 
 	kvm_mmu_invlpg(vcpu, exit_qualification);
 	return kvm_skip_emulated_instruction(vcpu);
@@ -5930,7 +5930,7 @@ static int handle_invlpg(struct kvm_vcpu *vcpu)
 static int handle_apic_access(struct kvm_vcpu *vcpu)
 {
 	if (likely(fasteoi)) {
-		unsigned long exit_qualification = vmx_get_exit_qual(vcpu);
+		x86_reg_t exit_qualification = vmx_get_exit_qual(vcpu);
 		int access_type, offset;
 
 		access_type = exit_qualification & APIC_ACCESS_TYPE;
@@ -5951,7 +5951,7 @@ static int handle_apic_access(struct kvm_vcpu *vcpu)
 
 static int handle_apic_eoi_induced(struct kvm_vcpu *vcpu)
 {
-	unsigned long exit_qualification = vmx_get_exit_qual(vcpu);
+	x86_reg_t exit_qualification = vmx_get_exit_qual(vcpu);
 	int vector = exit_qualification & 0xff;
 
 	/* EOI-induced VM exit is trap-like and thus no need to adjust IP */
@@ -5961,7 +5961,7 @@ static int handle_apic_eoi_induced(struct kvm_vcpu *vcpu)
 
 static int handle_apic_write(struct kvm_vcpu *vcpu)
 {
-	unsigned long exit_qualification = vmx_get_exit_qual(vcpu);
+	x86_reg_t exit_qualification = vmx_get_exit_qual(vcpu);
 
 	/*
 	 * APIC-write VM-Exit is trap-like, KVM doesn't need to advance RIP and
@@ -5979,7 +5979,7 @@ static int handle_apic_write(struct kvm_vcpu *vcpu)
 static int handle_task_switch(struct kvm_vcpu *vcpu)
 {
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
-	unsigned long exit_qualification;
+	x86_reg_t exit_qualification;
 	bool has_error_code = false;
 	u32 error_code = 0;
 	u16 tss_selector;
@@ -6035,7 +6035,7 @@ static int handle_task_switch(struct kvm_vcpu *vcpu)
 
 static int handle_ept_violation(struct kvm_vcpu *vcpu)
 {
-	unsigned long exit_qualification = vmx_get_exit_qual(vcpu);
+	x86_reg_t exit_qualification = vmx_get_exit_qual(vcpu);
 	gpa_t gpa;
 
 	/*
@@ -6216,7 +6216,7 @@ static int handle_monitor_trap(struct kvm_vcpu *vcpu)
 static int handle_invpcid(struct kvm_vcpu *vcpu)
 {
 	u32 vmx_instruction_info;
-	unsigned long type;
+	x86_reg_t type;
 	gva_t gva;
 	struct {
 		u64 pcid;
@@ -6246,7 +6246,7 @@ static int handle_invpcid(struct kvm_vcpu *vcpu)
 
 static int handle_pml_full(struct kvm_vcpu *vcpu)
 {
-	unsigned long exit_qualification;
+	x86_reg_t exit_qualification;
 
 	trace_kvm_pml_full(vcpu->vcpu_id);
 
@@ -6343,7 +6343,7 @@ static int handle_encls(struct kvm_vcpu *vcpu)
 
 static int handle_notify(struct kvm_vcpu *vcpu)
 {
-	unsigned long exit_qual = vmx_get_exit_qual(vcpu);
+	x86_reg_t exit_qual = vmx_get_exit_qual(vcpu);
 
 	/*
 	 * Notify VM exit happened while executing iret from NMI,
@@ -6560,7 +6560,7 @@ void dump_vmcs(struct kvm_vcpu *vcpu)
 	u32 vmentry_ctl, vmexit_ctl;
 	u32 cpu_based_exec_ctrl, pin_based_exec_ctrl, secondary_exec_control;
 	u64 tertiary_exec_control;
-	unsigned long cr4;
+	x86_reg_t cr4;
 	int efer_slot;
 
 	if (!dump_invalid_vmcs) {
@@ -7176,7 +7176,7 @@ void vmx_load_eoi_exitmap(struct kvm_vcpu *vcpu, u64 *eoi_exit_bitmap)
 	vmcs_write64(EOI_EXIT_BITMAP3, eoi_exit_bitmap[3]);
 }
 
-void vmx_do_interrupt_irqoff(unsigned long entry);
+void vmx_do_interrupt_irqoff(x86_reg_t entry);
 void vmx_do_nmi_irqoff(void);
 
 static void handle_nm_fault_irqoff(struct kvm_vcpu *vcpu)
@@ -7472,7 +7472,7 @@ static void vmx_update_hv_timer(struct kvm_vcpu *vcpu, bool force_immediate_exit
 	}
 }
 
-void noinstr vmx_update_host_rsp(struct vcpu_vmx *vmx, unsigned long host_rsp)
+void noinstr vmx_update_host_rsp(struct vcpu_vmx *vmx, x86_reg_t host_rsp)
 {
 	if (unlikely(host_rsp != vmx->loaded_vmcs->host_state.rsp)) {
 		vmx->loaded_vmcs->host_state.rsp = host_rsp;
@@ -7590,7 +7590,7 @@ fastpath_t vmx_vcpu_run(struct kvm_vcpu *vcpu, u64 run_flags)
 {
 	bool force_immediate_exit = run_flags & KVM_RUN_FORCE_IMMEDIATE_EXIT;
 	struct vcpu_vmx *vmx = to_vmx(vcpu);
-	unsigned long cr3, cr4;
+	x86_reg_t cr3, cr4;
 
 	/* Record the guest's net vcpu time for enforced NMI injections. */
 	if (unlikely(!enable_vnmi &&
@@ -8236,7 +8236,7 @@ static __init void vmx_set_cpu_caps(void)
 
 static bool vmx_is_io_intercepted(struct kvm_vcpu *vcpu,
 				  struct x86_instruction_info *info,
-				  unsigned long *exit_qualification)
+				  x86_reg_t *exit_qualification)
 {
 	struct vmcs12 *vmcs12 = get_vmcs12(vcpu);
 	unsigned short port;
@@ -8265,7 +8265,7 @@ static bool vmx_is_io_intercepted(struct kvm_vcpu *vcpu,
 	}
 
 
-	*exit_qualification = ((unsigned long)port << 16) | (size - 1);
+	*exit_qualification = ((x86_reg_t)port << 16) | (size - 1);
 
 	if (info->intercept == x86_intercept_ins ||
 	    info->intercept == x86_intercept_outs)
@@ -8286,7 +8286,7 @@ int vmx_check_intercept(struct kvm_vcpu *vcpu,
 			struct x86_exception *exception)
 {
 	struct vmcs12 *vmcs12 = get_vmcs12(vcpu);
-	unsigned long exit_qualification = 0;
+	x86_reg_t exit_qualification = 0;
 	u32 vm_exit_reason;
 	u64 exit_insn_len;
 
@@ -8574,7 +8574,7 @@ void vmx_vm_destroy(struct kvm *kvm)
 gva_t vmx_get_untagged_addr(struct kvm_vcpu *vcpu, gva_t gva, unsigned int flags)
 {
 	int lam_bit;
-	unsigned long cr3_bits;
+	x86_reg_t cr3_bits;
 
 	if (flags & (X86EMUL_F_FETCH | X86EMUL_F_IMPLICIT | X86EMUL_F_INVLPG))
 		return gva;
@@ -8673,7 +8673,7 @@ static void __init vmx_setup_me_spte_mask(void)
 
 __init int vmx_hardware_setup(void)
 {
-	unsigned long host_bndcfgs;
+	x86_reg_t host_bndcfgs;
 	struct desc_ptr dt;
 	int r;
 

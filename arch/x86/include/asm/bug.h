@@ -149,7 +149,7 @@ struct sysv_va_list { /* from AMD64 System V ABI */
 	void *reg_save_area;
 };
 struct arch_va_list {
-	unsigned long regs[6];
+	x86_reg_t regs[6];
 	struct sysv_va_list args;
 };
 extern void *__warn_args(struct arch_va_list *args, struct pt_regs *regs);

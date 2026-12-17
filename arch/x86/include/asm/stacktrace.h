@@ -25,21 +25,21 @@ enum stack_type {
 
 struct stack_info {
 	enum stack_type type;
-	unsigned long *begin, *end, *next_sp;
+	x86_reg_t *begin, *end, *next_sp;
 };
 
-bool in_task_stack(unsigned long *stack, struct task_struct *task,
+bool in_task_stack(x86_reg_t *stack, struct task_struct *task,
 		   struct stack_info *info);
 
-bool in_entry_stack(unsigned long *stack, struct stack_info *info);
+bool in_entry_stack(x86_reg_t *stack, struct stack_info *info);
 
-int get_stack_info(unsigned long *stack, struct task_struct *task,
+int get_stack_info(x86_reg_t *stack, struct task_struct *task,
 		   struct stack_info *info, unsigned long *visit_mask);
-bool get_stack_info_noinstr(unsigned long *stack, struct task_struct *task,
+bool get_stack_info_noinstr(x86_reg_t *stack, struct task_struct *task,
 			    struct stack_info *info);
 
 static __always_inline
-bool get_stack_guard_info(unsigned long *stack, struct stack_info *info)
+bool get_stack_guard_info(x86_reg_t *stack, struct stack_info *info)
 {
 	/* make sure it's not in the stack proper */
 	if (get_stack_info_noinstr(stack, current, info))
@@ -67,7 +67,7 @@ static inline bool on_stack(struct stack_info *info, void *addr, size_t len)
 #endif
 
 #ifdef CONFIG_FRAME_POINTER
-static inline unsigned long *
+static inline x86_reg_t *
 get_frame_pointer(struct task_struct *task, struct pt_regs *regs)
 {
 	if (regs)
@@ -79,14 +79,14 @@ get_frame_pointer(struct task_struct *task, struct pt_regs *regs)
 	return &((struct inactive_task_frame *)task->thread.sp)->bp;
 }
 #else
-static inline unsigned long *
+static inline x86_reg_t *
 get_frame_pointer(struct task_struct *task, struct pt_regs *regs)
 {
 	return NULL;
 }
 #endif /* CONFIG_FRAME_POINTER */
 
-static inline unsigned long *
+static inline x86_reg_t *
 get_stack_pointer(struct task_struct *task, struct pt_regs *regs)
 {
 	if (regs)
@@ -101,7 +101,7 @@ get_stack_pointer(struct task_struct *task, struct pt_regs *regs)
 /* The form of the top of the frame on the stack */
 struct stack_frame {
 	struct stack_frame *next_frame;
-	unsigned long return_address;
+	x86_reg_t return_address;
 };
 
 struct stack_frame_ia32 {
