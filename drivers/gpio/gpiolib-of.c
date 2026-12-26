@@ -241,6 +241,13 @@ static void of_gpio_try_fixup_polarity(const struct device_node *np,
 		 */
 		{ "ti,tsc2005",		"reset-gpios",	false },
 #endif
+#if IS_ENABLED(CONFIG_DRM_TOSHIBA_TC358762)
+		/*
+		 * reset is active low, but RPi touchscreen overlays
+		 * specify this as active high
+		 */
+		{"toshiba,tc358762",	"reset-gpios",	false },
+#endif
 	};
 	unsigned int i;
 
@@ -774,6 +781,8 @@ static struct gpio_desc *of_parse_own_gpio(struct device_node *np,
 	ret = of_property_read_u32(chip_np, "#gpio-cells", &tmp);
 	if (ret)
 		return ERR_PTR(ret);
+	if (tmp < 1 || tmp > MAX_PHANDLE_ARGS)
+		return ERR_PTR(-EINVAL);
 
 	gpiospec.np = chip_np;
 	gpiospec.args_count = tmp;

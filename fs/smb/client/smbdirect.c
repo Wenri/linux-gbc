@@ -7,6 +7,7 @@
 #include <linux/module.h>
 #include <linux/highmem.h>
 #include <linux/folio_queue.h>
+#include <linux/random.h>
 #define __SMBDIRECT_SOCKET_DISCONNECT(__sc) smbd_disconnect_rdma_connection(__sc)
 #include "../common/smbdirect/smbdirect_pdu.h"
 #include "smbdirect.h"
@@ -45,8 +46,10 @@ static int smbd_post_recv(
 
 static int smbd_post_send_empty(struct smbdirect_socket *sc);
 
+static void wait_mr_io_posts(struct smbdirect_socket *sc);
 static void destroy_mr_list(struct smbdirect_socket *sc);
 static int allocate_mr_list(struct smbdirect_socket *sc);
+static void smbd_invalidate_rkey(struct smbdirect_socket *sc, u32 rkey);
 
 struct smb_extract_to_rdma {
 	struct ib_sge		*sge;
@@ -205,20 +208,39 @@ static void smbd_disconnect_rdma_work(struct work_struct *work)
 {
 	struct smbdirect_socket *sc =
 		container_of(work, struct smbdirect_socket, disconnect_work);
-
-	if (sc->first_error == 0)
-		sc->first_error = -ECONNABORTED;
+	unsigned long flags;
 
 	/*
-	 * make sure this and other work is not queued again
+	 * make sure this work is not queued again
+	 * but here we don't block and avoid
+	 * disable_work_sync()
+	 */
+	disable_work(&sc->disconnect_work);
+
+	/*
+	 * first_error is set under cleanup_lock, together with
+	 * disabling the other work items, see cleanup_lock: an
+	 * activation either happened before or sees first_error.
+	 *
+	 * make sure other work is not queued again
 	 * but here we don't block and avoid
 	 * disable[_delayed]_work_sync()
 	 */
-	disable_work(&sc->disconnect_work);
+	spin_lock_irqsave(&sc->cleanup_lock, flags);
+	if (sc->first_error == 0)
+		WRITE_ONCE(sc->first_error, -ECONNABORTED);
 	disable_work(&sc->recv_io.posted.refill_work);
 	disable_work(&sc->mr_io.recovery_work);
 	disable_work(&sc->idle.immediate_work);
 	disable_delayed_work(&sc->idle.timer_work);
+	spin_unlock_irqrestore(&sc->cleanup_lock, flags);
+
+	/*
+	 * Like in smbd_disconnect_rdma_connection(),
+	 * first_error needs to be seen before the status
+	 * changes below.
+	 */
+	smp_wmb();
 
 	switch (sc->status) {
 	case SMBDIRECT_SOCKET_NEGOTIATE_NEEDED:
@@ -262,18 +284,33 @@ static void smbd_disconnect_rdma_work(struct work_struct *work)
 
 static void smbd_disconnect_rdma_connection(struct smbdirect_socket *sc)
 {
-	if (sc->first_error == 0)
-		sc->first_error = -ECONNABORTED;
+	unsigned long flags;
 
 	/*
+	 * first_error is set under cleanup_lock, together with
+	 * disabling the work items, see cleanup_lock: an activation
+	 * either happened before or sees first_error.
+	 *
 	 * make sure other work (than disconnect_work) is
 	 * not queued again but here we don't block and avoid
 	 * disable[_delayed]_work_sync()
 	 */
+	spin_lock_irqsave(&sc->cleanup_lock, flags);
+	if (sc->first_error == 0)
+		WRITE_ONCE(sc->first_error, -ECONNABORTED);
 	disable_work(&sc->recv_io.posted.refill_work);
 	disable_work(&sc->mr_io.recovery_work);
 	disable_work(&sc->idle.immediate_work);
 	disable_delayed_work(&sc->idle.timer_work);
+	spin_unlock_irqrestore(&sc->cleanup_lock, flags);
+
+	/*
+	 * Callers of SMBDIRECT_CHECK_STATUS_{WARN,DISCONNECT}()
+	 * may run concurrently without our locks, they need
+	 * to see first_error before the status changes below,
+	 * see __SMBDIRECT_CHECK_STATUS_FAILED().
+	 */
+	smp_wmb();
 
 	switch (sc->status) {
 	case SMBDIRECT_SOCKET_RESOLVE_ADDR_FAILED:
@@ -608,6 +645,16 @@ static void send_done(struct ib_cq *cq, struct ib_wc *wc)
 	lcredits += 1;
 
 	if (wc->status != IB_WC_SUCCESS || wc->opcode != IB_WC_SEND) {
+		/*
+		 * The signaled send_io was counted in
+		 * send_io.pending.count by smbd_ib_post_send(),
+		 * so drop it also on failure, otherwise
+		 * smbd_send() waits forever.
+		 * The unsignaled siblings arriving via
+		 * skip_free were not counted.
+		 */
+		if (atomic_dec_and_test(&sc->send_io.pending.count))
+			wake_up(&sc->send_io.pending.zero_wait_queue);
 skip_free:
 		if (wc->status != IB_WC_WR_FLUSH_ERR)
 			log_rdma_send(ERR, "wc->status=%s wc->opcode=%d\n",
@@ -776,10 +823,11 @@ static void recv_done(struct ib_cq *cq, struct ib_wc *wc)
 	bool negotiate_done = false;
 
 	log_rdma_recv(INFO,
-		      "response=0x%p type=%d wc status=%s wc opcode %d byte_len=%d pkey_index=%u\n",
-		      response, sc->recv_io.expected,
-		      ib_wc_status_msg(wc->status), wc->opcode,
-		      wc->byte_len, wc->pkey_index);
+		      "response=0x%p status=%s opcode %d byte_len=%d wc_flags=0x%x inv_rkey=0x%x\n",
+		      response, ib_wc_status_msg(wc->status), wc->opcode,
+		      wc->byte_len, wc->wc_flags,
+		      (wc->wc_flags & IB_WC_WITH_INVALIDATE) ?
+		      wc->ex.invalidate_rkey : 0);
 
 	if (wc->status != IB_WC_SUCCESS || wc->opcode != IB_WC_RECV) {
 		if (wc->status != IB_WC_WR_FLUSH_ERR)
@@ -787,6 +835,9 @@ static void recv_done(struct ib_cq *cq, struct ib_wc *wc)
 				ib_wc_status_msg(wc->status), wc->opcode);
 		goto error;
 	}
+
+	if (wc->wc_flags & IB_WC_WITH_INVALIDATE)
+		smbd_invalidate_rkey(sc, wc->ex.invalidate_rkey);
 
 	ib_dma_sync_single_for_cpu(
 		wc->qp->device,
@@ -1216,6 +1267,8 @@ static int smbd_ib_post_send(struct smbdirect_socket *sc,
 	if (ret) {
 		pr_err("failed to post send: %d\n", ret);
 		smbd_disconnect_rdma_connection(sc);
+		if (atomic_dec_and_test(&sc->send_io.pending.count))
+			wake_up(&sc->send_io.pending.zero_wait_queue);
 		ret = -EAGAIN;
 	}
 	return ret;
@@ -1258,6 +1311,7 @@ static int smbd_post_send(struct smbdirect_socket *sc,
 		}
 		list_add_tail(&request->sibling_list, &batch->msg_list);
 		batch->wr_cnt++;
+		batch->msg_cnt++;
 		return 0;
 	}
 
@@ -1275,6 +1329,7 @@ static void smbd_send_batch_init(struct smbdirect_send_batch *batch,
 	batch->need_invalidate_rkey = need_invalidate_rkey;
 	batch->remote_key = remote_key;
 	batch->credit = 0;
+	batch->msg_cnt = 0;
 }
 
 static int smbd_send_batch_flush(struct smbdirect_socket *sc,
@@ -1335,6 +1390,56 @@ release_credit:
 	}
 
 	return ret;
+}
+
+/*
+ * Abort the PDU of a batch after an error, instead of flushing it with
+ * is_last=true.
+ *
+ * All fragments of a PDU use the same batch. If some of them were
+ * already added to the batch, possibly posted by a flush with
+ * is_last=false, the peer can no longer get a complete PDU, its
+ * remaining_data_length would just continue with the next PDU. So the
+ * messages not posted yet are freed and the connection is torn down.
+ *
+ * If nothing of the PDU was built yet, e.g. the wait for the first
+ * credit failed, only the batch credit is given back.
+ */
+static void smbd_send_batch_abort(struct smbdirect_socket *sc,
+				  struct smbdirect_send_batch *batch)
+{
+	struct smbdirect_send_io *msg, *next;
+	u32 freed = 0;
+
+	list_for_each_entry_safe(msg, next, &batch->msg_list, sibling_list) {
+		list_del_init(&msg->sibling_list);
+		smbd_free_send_io(msg);
+		freed++;
+	}
+	batch->wr_cnt = 0;
+
+	/*
+	 * Each message took a local and a send credit,
+	 * see smbd_post_send_iter().
+	 */
+	if (freed) {
+		atomic_add(freed, &sc->send_io.credits.count);
+		wake_up(&sc->send_io.credits.wait_queue);
+		atomic_add(freed, &sc->send_io.lcredits.count);
+		wake_up(&sc->send_io.lcredits.wait_queue);
+	}
+
+	if (batch->credit) {
+		atomic_add(batch->credit, &sc->send_io.bcredits.count);
+		batch->credit = 0;
+		wake_up(&sc->send_io.bcredits.wait_queue);
+	}
+
+	if (batch->msg_cnt) {
+		log_write(ERR, "aborting a partial PDU after %u message(s)\n",
+			  batch->msg_cnt);
+		smbd_disconnect_rdma_connection(sc);
+	}
 }
 
 static int wait_for_credits(struct smbdirect_socket *sc,
@@ -1464,10 +1569,11 @@ static int smbd_post_send_iter(struct smbdirect_socket *sc,
 					      sc->status != SMBDIRECT_SOCKET_CONNECTED);
 		if (sc->status != SMBDIRECT_SOCKET_CONNECTED)
 			rc = -ENOTCONN;
+		/* we already have a send credit to give back */
 		if (rc < 0) {
 			log_outgoing(ERR, "disconnected not sending on last credit\n");
 			rc = -EAGAIN;
-			goto err_wait_credit;
+			goto err_alloc;
 		}
 
 		new_credits = manage_credits_prior_sending(sc);
@@ -1571,6 +1677,13 @@ err_dma:
 
 err_flush:
 err_alloc:
+	/*
+	 * The peer never got the credits we granted in this message.
+	 */
+	if (new_credits) {
+		atomic_sub(new_credits, &sc->recv_io.credits.count);
+		atomic_add(new_credits, &sc->recv_io.credits.available);
+	}
 	atomic_inc(&sc->send_io.credits.count);
 	wake_up(&sc->send_io.credits.wait_queue);
 
@@ -1579,9 +1692,15 @@ err_wait_credit:
 	wake_up(&sc->send_io.lcredits.wait_queue);
 
 err_wait_lcredit:
-	atomic_add(batch->credit, &sc->send_io.bcredits.count);
-	batch->credit = 0;
-	wake_up(&sc->send_io.bcredits.wait_queue);
+	/*
+	 * The batch credit of a batch of the caller is given back by
+	 * smbd_send_batch_flush().
+	 */
+	if (batch == &_batch && batch->credit) {
+		atomic_add(batch->credit, &sc->send_io.bcredits.count);
+		batch->credit = 0;
+		wake_up(&sc->send_io.bcredits.wait_queue);
+	}
 
 err_wait_bcredit:
 	return rc;
@@ -1930,6 +2049,14 @@ void smbd_destroy(struct TCP_Server_Info *server)
 	log_rdma_event(INFO, "cancelling recv_io.posted.refill_work\n");
 	disable_work_sync(&sc->recv_io.posted.refill_work);
 
+	/*
+	 * An IB_WR_REG_MR or IB_WR_LOCAL_INV posted after a status check
+	 * that still saw SMBDIRECT_SOCKET_CONNECTED needs to be posted
+	 * before the drain below, so that its completion runs while the
+	 * mr is still attached to the socket.
+	 */
+	wait_mr_io_posts(sc);
+
 	log_rdma_event(INFO, "destroying qp\n");
 	ib_drain_qp(sc->ib.qp);
 	rdma_destroy_qp(sc->rdma.cm_id);
@@ -2109,6 +2236,7 @@ static struct smbd_connection *_smbd_get_connection(
 	__be32 ird_ord_hdr[2];
 	char wq_name[80];
 	struct workqueue_struct *workqueue;
+	unsigned long flags;
 
 	info = kzalloc_obj(struct smbd_connection);
 	if (!info)
@@ -2284,17 +2412,23 @@ static struct smbd_connection *_smbd_get_connection(
 		goto allocate_cache_failed;
 	}
 
-	INIT_WORK(&sc->idle.immediate_work, send_immediate_empty_message);
-	INIT_DELAYED_WORK(&sc->idle.timer_work, idle_connection_timer);
 	/*
 	 * start with the negotiate timeout and SMBDIRECT_KEEPALIVE_PENDING
 	 * so that the timer will cause a disconnect.
+	 *
+	 * Only if the teardown didn't start, see cleanup_lock.
 	 */
-	sc->idle.keepalive = SMBDIRECT_KEEPALIVE_PENDING;
-	mod_delayed_work(sc->workqueue, &sc->idle.timer_work,
-			 msecs_to_jiffies(sp->negotiate_timeout_msec));
+	spin_lock_irqsave(&sc->cleanup_lock, flags);
+	if (!sc->first_error) {
+		INIT_WORK(&sc->idle.immediate_work, send_immediate_empty_message);
+		INIT_DELAYED_WORK(&sc->idle.timer_work, idle_connection_timer);
+		sc->idle.keepalive = SMBDIRECT_KEEPALIVE_PENDING;
+		mod_delayed_work(sc->workqueue, &sc->idle.timer_work,
+				 msecs_to_jiffies(sp->negotiate_timeout_msec));
 
-	INIT_WORK(&sc->recv_io.posted.refill_work, smbd_post_send_credits);
+		INIT_WORK(&sc->recv_io.posted.refill_work, smbd_post_send_credits);
+	}
+	spin_unlock_irqrestore(&sc->cleanup_lock, flags);
 
 	rc = smbd_negotiate(sc);
 	if (rc) {
@@ -2605,9 +2739,19 @@ int smbd_send(struct TCP_Server_Info *server,
 
 	} while (++rqst_idx < num_rqst);
 
-	rc = smbd_send_batch_flush(sc, &batch, true);
-	if (unlikely(!rc && error))
+	if (unlikely(error)) {
+		/*
+		 * Don't post a partial PDU, if some of it was
+		 * already built, this tears down the connection.
+		 * Fragments may have been posted already, so we
+		 * still wait for them below, they may use the
+		 * pages of the request.
+		 */
+		smbd_send_batch_abort(sc, &batch);
 		rc = error;
+	} else {
+		rc = smbd_send_batch_flush(sc, &batch, true);
+	}
 
 	/*
 	 * As an optimization, we don't wait for individual I/O to finish
@@ -2616,9 +2760,15 @@ int smbd_send(struct TCP_Server_Info *server,
 	 * that means all the I/Os have been out and we are good to return
 	 */
 
+	/*
+	 * Also wait if the connection is broken: the device may still
+	 * read the pages of the caller for posted messages, e.g. earlier
+	 * fragments of a PDU that smbd_send_batch_abort() gave up.
+	 * Once the teardown moved the QP to the error state,
+	 * they complete with IB_WC_WR_FLUSH_ERR.
+	 */
 	wait_event(sc->send_io.pending.zero_wait_queue,
-		atomic_read(&sc->send_io.pending.count) == 0 ||
-		sc->status != SMBDIRECT_SOCKET_CONNECTED);
+		atomic_read(&sc->send_io.pending.count) == 0);
 
 	if (sc->status != SMBDIRECT_SOCKET_CONNECTED && rc == 0)
 		rc = -EAGAIN;
@@ -2629,13 +2779,14 @@ int smbd_send(struct TCP_Server_Info *server,
 static void register_mr_done(struct ib_cq *cq, struct ib_wc *wc)
 {
 	struct smbdirect_mr_io *mr =
-		container_of(wc->wr_cqe, struct smbdirect_mr_io, cqe);
+		container_of(wc->wr_cqe, struct smbdirect_mr_io, reg_cqe);
 	struct smbdirect_socket *sc = mr->socket;
 
 	if (wc->status) {
 		log_rdma_mr(ERR, "status=%d\n", wc->status);
 		smbd_disconnect_rdma_connection(sc);
 	}
+	atomic_dec_and_wake_up(&mr->reg_pending);
 }
 
 /*
@@ -2699,11 +2850,22 @@ static void smbd_mr_recovery_work(struct work_struct *work)
 static void smbd_mr_disable_locked(struct smbdirect_mr_io *mr)
 {
 	struct smbdirect_socket *sc = mr->socket;
+	unsigned long flags;
 
 	lockdep_assert_held(&mr->mutex);
 
 	if (mr->state == SMBDIRECT_MR_DISABLED)
 		return;
+
+	/*
+	 * smbd_invalidate_rkey() only looks at mr->mr
+	 * while need_invalidate is set, so clear it before mr->mr
+	 * is deregistered.
+	 */
+	spin_lock_irqsave(&sc->mr_io.all.lock, flags);
+	mr->state = SMBDIRECT_MR_DISABLED;
+	mr->need_invalidate = false;
+	spin_unlock_irqrestore(&sc->mr_io.all.lock, flags);
 
 	if (mr->mr)
 		ib_dereg_mr(mr->mr);
@@ -2714,8 +2876,6 @@ static void smbd_mr_disable_locked(struct smbdirect_mr_io *mr)
 	mr->mr = NULL;
 	mr->sgt.sgl = NULL;
 	mr->sgt.nents = 0;
-
-	mr->state = SMBDIRECT_MR_DISABLED;
 }
 
 static void smbd_mr_free_locked(struct kref *kref)
@@ -2736,6 +2896,32 @@ static void smbd_mr_free_locked(struct kref *kref)
 	kfree(mr);
 }
 
+/*
+ * smbd_register_mr() and
+ * smbd_deregister_mr() check the status under
+ * mr->mutex before they post IB_WR_REG_MR or IB_WR_LOCAL_INV.
+ * smbd_destroy() calls this once the status is no longer
+ * CONNECTED and before ib_drain_qp(), so every work request posted
+ * after a check that still saw CONNECTED is posted before the drain
+ * and its completion runs while the mr is still attached to the
+ * socket. Later callers see the new status and don't post anything.
+ *
+ * The list is only changed by allocate_mr_list(),
+ * from _smbd_get_connection() before smbd_destroy() can run (on its
+ * failure the list is already emptied by destroy_mr_list()), and by
+ * destroy_mr_list() after us, so we can walk it without
+ * sc->mr_io.all.lock and sleep on the mutexes.
+ */
+static void wait_mr_io_posts(struct smbdirect_socket *sc)
+{
+	struct smbdirect_mr_io *mr;
+
+	list_for_each_entry(mr, &sc->mr_io.all.list, list) {
+		mutex_lock(&mr->mutex);
+		mutex_unlock(&mr->mutex);
+	}
+}
+
 static void destroy_mr_list(struct smbdirect_socket *sc)
 {
 	struct smbdirect_mr_io *mr, *tmp;
@@ -2744,6 +2930,11 @@ static void destroy_mr_list(struct smbdirect_socket *sc)
 
 	disable_work_sync(&sc->mr_io.recovery_work);
 
+	/*
+	 * This means we don't need explicit
+	 * xa_erase() calls below.
+	 */
+	xa_destroy(&sc->mr_io.all.tags);
 	spin_lock_irqsave(&sc->mr_io.all.lock, flags);
 	list_splice_tail_init(&sc->mr_io.all.list, &all_list);
 	spin_unlock_irqrestore(&sc->mr_io.all.lock, flags);
@@ -2754,6 +2945,16 @@ static void destroy_mr_list(struct smbdirect_socket *sc)
 		smbd_mr_disable_locked(mr);
 		list_del(&mr->list);
 		mr->socket = NULL;
+		/*
+		 * Wake a smbd_deregister_mr()
+		 * waiting for reg_pending, the mr is disabled now.
+		 * wake_up_var() checks the waitqueue without a lock,
+		 * so the store of SMBDIRECT_MR_DISABLED needs to be
+		 * visible before, otherwise the waiter may miss it
+		 * and the wake up.
+		 */
+		smp_mb();
+		wake_up_var(&mr->reg_pending);
 
 		/*
 		 * No kref_put_mutex() as it's already locked.
@@ -2806,6 +3007,7 @@ static int allocate_mr_list(struct smbdirect_socket *sc)
 
 		kref_init(&mr->kref);
 		mutex_init(&mr->mutex);
+		atomic_set(&mr->reg_pending, 0);
 
 		mr->mr = ib_alloc_mr(sc->ib.pd,
 				     sc->mr_io.type,
@@ -2828,6 +3030,25 @@ static int allocate_mr_list(struct smbdirect_socket *sc)
 		mr->socket = sc;
 
 		list_add_tail(&mr->list, &sc->mr_io.all.list);
+
+		mr->base_tag = mr->mr->rkey & ~U8_MAX;
+		ret = xa_insert_irq(&sc->mr_io.all.tags,
+				    mr->base_tag,
+				    mr,
+				    GFP_KERNEL);
+		if (ret) {
+			log_rdma_mr(ERR,
+				"xa_insert_irq() for base_tag=0x%x failed: ret=%d (%1pe)\n",
+				mr->base_tag,
+				ret, SMBDIRECT_DEBUG_ERR_PTR(ret));
+			/*
+			 * Already added to sc->mr_io.all.list,
+			 * so below we can just call
+			 * destroy_mr_list()
+			 */
+			goto xa_insert_failed;
+		}
+
 		atomic_inc(&sc->mr_io.ready.count);
 	}
 
@@ -2841,6 +3062,7 @@ ib_alloc_mr_failed:
 	mutex_destroy(&mr->mutex);
 	kfree(mr);
 kzalloc_mr_failed:
+xa_insert_failed:
 	destroy_mr_list(sc);
 	return ret;
 }
@@ -2899,14 +3121,24 @@ static int smbd_iter_to_mr(struct iov_iter *iter,
 			   struct sg_table *sgt,
 			   unsigned int max_sg)
 {
-	int ret;
+	size_t len = iov_iter_count(iter);
+	ssize_t ret;
 
 	memset(sgt->sgl, 0, max_sg * sizeof(struct scatterlist));
 
-	ret = extract_iter_to_sg(iter, iov_iter_count(iter), sgt, max_sg, 0);
+	ret = extract_iter_to_sg(iter, len, sgt, max_sg, 0);
 	WARN_ON(ret < 0);
 	if (sgt->nents > 0)
 		sg_mark_end(&sgt->sgl[sgt->nents - 1]);
+
+	/*
+	 * Kernel iterators return the bytes extracted so far if the
+	 * extraction stopped early, an MR covering only a part of the
+	 * buffer must not be registered.
+	 */
+	if (ret >= 0 && ret != len)
+		return -EIO;
+
 	return ret;
 }
 
@@ -2919,13 +3151,16 @@ static int smbd_iter_to_mr(struct iov_iter *iter,
  */
 struct smbdirect_mr_io *smbd_register_mr(struct smbd_connection *info,
 				 struct iov_iter *iter,
-				 bool writing, bool need_invalidate)
+				 bool writing, bool _ignored_need_invalidate)
 {
 	struct smbdirect_socket *sc = &info->socket;
 	struct smbdirect_socket_parameters *sp = &sc->parameters;
 	struct smbdirect_mr_io *mr;
 	int rc, num_pages, num_mapped;
 	struct ib_reg_wr *reg_wr;
+	u64 random_bits, page_offset;
+	unsigned int shift;
+	unsigned long flags;
 
 	num_pages = iov_iter_npages(iter, sp->max_frmr_depth + 1);
 	if (num_pages > sp->max_frmr_depth) {
@@ -2944,13 +3179,42 @@ struct smbdirect_mr_io *smbd_register_mr(struct smbd_connection *info,
 	mutex_lock(&mr->mutex);
 
 	mr->dir = writing ? DMA_FROM_DEVICE : DMA_TO_DEVICE;
-	mr->need_invalidate = need_invalidate;
 	mr->sgt.nents = 0;
 	mr->sgt.orig_nents = 0;
 
+	/*
+	 * get_mr() returned this mr while the
+	 * connection was still connected, but smbd_destroy()
+	 * may have started tearing it down since then. Re-check under
+	 * mr->mutex before touching mr->mr and sc->ib.qp below.
+	 *
+	 * While we hold mr->mutex and the status is still CONNECTED,
+	 * destroy_mr_list() blocks on this mutex, so the mr can't be
+	 * disabled under the ib_map_mr_sg() and ib_post_send() below.
+	 * smbd_destroy() also waits for this mutex before it drains
+	 * the QP, see wait_mr_io_posts().
+	 *
+	 * If the teardown already disabled this mr, it also detached it
+	 * from the socket and dropped its reference, so we only drop
+	 * ours, without changing mr->state or touching sc. Otherwise the
+	 * status is no longer CONNECTED once the teardown started, so
+	 * bail out.
+	 */
+	if (mr->state == SMBDIRECT_MR_DISABLED)
+		goto put_kref;
+	if (sc->status != SMBDIRECT_SOCKET_CONNECTED) {
+		rc = -ECONNABORTED;
+		goto dma_map_error;
+	}
+
 	log_rdma_mr(INFO, "num_pages=0x%x count=0x%zx depth=%u\n",
 		    num_pages, iov_iter_count(iter), sp->max_frmr_depth);
-	smbd_iter_to_mr(iter, &mr->sgt, sp->max_frmr_depth);
+	rc = smbd_iter_to_mr(iter, &mr->sgt, sp->max_frmr_depth);
+	if (rc < 0) {
+		log_rdma_mr(ERR, "smbd_iter_to_mr() num_pages=%x dir=%x rc=%d (%1pe)\n",
+			    num_pages, mr->dir, rc, SMBDIRECT_DEBUG_ERR_PTR(rc));
+		goto dma_map_error;
+	}
 
 	num_mapped = ib_dma_map_sg(sc->ib.dev, mr->sgt.sgl, mr->sgt.nents, mr->dir);
 	if (!num_mapped) {
@@ -2970,11 +3234,39 @@ struct smbdirect_mr_io *smbd_register_mr(struct smbd_connection *info,
 		goto map_mr_error;
 	}
 
+	/*
+	 * ib_map_mr_sg() uses the DMA address of the first page as
+	 * iova, which goes to the peer as offset of the buffer
+	 * descriptor. Don't expose DMA addresses (without an IOMMU
+	 * physical addresses) to the peer, the hardware only needs
+	 * the offset within the first page in the low bits, all
+	 * other bits are up to us.
+	 *
+	 * The low 24 bits (or more for a page size above 16 MiB) are
+	 * only that page offset, so in traces they show the position
+	 * within the MR plus that offset (an SMB3 READ/WRITE is at
+	 * most 16 MiB). The bits above up to bit 55 are random, which
+	 * makes it harder to reuse an old offset with a token whose
+	 * key wrapped around.
+	 *
+	 * The top byte is always 0, so iova + length stays far below
+	 * 2^64 even for a length of U32_MAX. irdma rejects the access
+	 * to an MR ending exactly at 2^64 with IRDMA_AE_AMP_TO_WRAP,
+	 * which happened with an IOMMU that allocates the first
+	 * 64-bit IOVA range at the very top.
+	 */
+	shift = max_t(unsigned int, 24, ilog2(mr->mr->page_size));
+	random_bits = ((u64)get_random_u32() << shift) & GENMASK_ULL(55, 24);
+	page_offset = mr->mr->iova & (mr->mr->page_size - 1);
+	mr->mr->iova = random_bits | page_offset;
+
 	ib_update_fast_reg_key(mr->mr, ib_inc_rkey(mr->mr->rkey));
+	if (mr->mr->rkey == mr->base_tag)
+		ib_update_fast_reg_key(mr->mr, ib_inc_rkey(mr->mr->rkey));
 	reg_wr = &mr->wr;
 	reg_wr->wr.opcode = IB_WR_REG_MR;
-	mr->cqe.done = register_mr_done;
-	reg_wr->wr.wr_cqe = &mr->cqe;
+	mr->reg_cqe.done = register_mr_done;
+	reg_wr->wr.wr_cqe = &mr->reg_cqe;
 	reg_wr->wr.num_sge = 0;
 	reg_wr->wr.send_flags = IB_SEND_SIGNALED;
 	reg_wr->mr = mr->mr;
@@ -2983,6 +3275,11 @@ struct smbdirect_mr_io *smbd_register_mr(struct smbd_connection *info,
 			IB_ACCESS_REMOTE_WRITE | IB_ACCESS_LOCAL_WRITE :
 			IB_ACCESS_REMOTE_READ;
 
+	spin_lock_irqsave(&sc->mr_io.all.lock, flags);
+	mr->need_invalidate = true;
+	spin_unlock_irqrestore(&sc->mr_io.all.lock, flags);
+
+	atomic_inc(&mr->reg_pending);
 	/*
 	 * There is no need for waiting for complemtion on ib_post_send
 	 * on IB_WR_REG_MR. Hardware enforces a barrier and order of execution
@@ -3000,6 +3297,11 @@ struct smbdirect_mr_io *smbd_register_mr(struct smbd_connection *info,
 		return mr;
 	}
 
+	spin_lock_irqsave(&sc->mr_io.all.lock, flags);
+	mr->need_invalidate = false;
+	spin_unlock_irqrestore(&sc->mr_io.all.lock, flags);
+	atomic_dec_and_wake_up(&mr->reg_pending);
+
 	log_rdma_mr(ERR, "ib_post_send failed rc=%x reg_wr->key=%x\n",
 		rc, reg_wr->key);
 
@@ -3015,6 +3317,7 @@ dma_map_error:
 
 	smbd_disconnect_rdma_connection(sc);
 
+put_kref:
 	/*
 	 * get_mr() gave us a reference
 	 * via kref_get(&mr->kref), we need to remove it again
@@ -3043,7 +3346,7 @@ static void local_inv_done(struct ib_cq *cq, struct ib_wc *wc)
 	struct ib_cqe *cqe;
 
 	cqe = wc->wr_cqe;
-	smbdirect_mr = container_of(cqe, struct smbdirect_mr_io, cqe);
+	smbdirect_mr = container_of(cqe, struct smbdirect_mr_io, inv_cqe);
 	smbdirect_mr->state = SMBDIRECT_MR_INVALIDATED;
 	if (wc->status != IB_WC_SUCCESS) {
 		log_rdma_mr(ERR, "invalidate failed status=%x\n", wc->status);
@@ -3060,25 +3363,66 @@ static void local_inv_done(struct ib_cq *cq, struct ib_wc *wc)
  */
 void smbd_deregister_mr(struct smbdirect_mr_io *mr)
 {
-	struct smbdirect_socket *sc = mr->socket;
+	struct smbdirect_socket *sc;
+	bool need_invalidate;
+	unsigned long flags;
 
+lock_again:
 	mutex_lock(&mr->mutex);
 	if (mr->state == SMBDIRECT_MR_DISABLED)
 		goto put_kref;
 
+	/*
+	 * Only valid while the mr is not disabled,
+	 * destroy_mr_list()
+	 * clears it under mr->mutex.
+	 */
+	sc = mr->socket;
+
 	if (sc->status != SMBDIRECT_SOCKET_CONNECTED) {
+		/*
+		 * The QP is only drained by smbd_destroy(),
+		 * so our IB_WR_REG_MR may still be pending and the
+		 * device may still use mr->mr and the mapped pages.
+		 * Wait for its completion before
+		 * smbd_mr_disable_locked()
+		 * deregisters mr->mr and unmaps the pages.
+		 * reg_pending also counts the IB_WR_REG_MR of an
+		 * earlier registration of this mr, whose completion
+		 * may not be polled yet, if the peer invalidated it.
+		 *
+		 * We still hold the reference to mr
+		 * so we can unlock while waiting,
+		 * smbd_destroy() drains the QP,
+		 * which completes it.
+		 * destroy_mr_list() also
+		 * wakes us after it disabled the mr, so we
+		 * don't depend on the completions alone.
+		 */
+		if (atomic_read(&mr->reg_pending)) {
+			mutex_unlock(&mr->mutex);
+			wait_var_event(&mr->reg_pending,
+				       !atomic_read(&mr->reg_pending) ||
+				       READ_ONCE(mr->state) == SMBDIRECT_MR_DISABLED);
+			goto lock_again;
+		}
 		smbd_mr_disable_locked(mr);
 		goto put_kref;
 	}
 
-	if (mr->need_invalidate) {
+	spin_lock_irqsave(&sc->mr_io.all.lock, flags);
+	need_invalidate = mr->need_invalidate;
+	mr->need_invalidate = false;
+	spin_unlock_irqrestore(&sc->mr_io.all.lock, flags);
+
+	if (need_invalidate) {
 		struct ib_send_wr *wr = &mr->inv_wr;
 		int rc;
 
 		/* Need to finish local invalidation before returning */
 		wr->opcode = IB_WR_LOCAL_INV;
-		mr->cqe.done = local_inv_done;
-		wr->wr_cqe = &mr->cqe;
+		mr->inv_cqe.done = local_inv_done;
+		wr->wr_cqe = &mr->inv_cqe;
 		wr->num_sge = 0;
 		wr->ex.invalidate_rkey = mr->mr->rkey;
 		wr->send_flags = IB_SEND_SIGNALED;
@@ -3087,12 +3431,42 @@ void smbd_deregister_mr(struct smbdirect_mr_io *mr)
 		rc = ib_post_send(sc->ib.qp, wr, NULL);
 		if (rc) {
 			log_rdma_mr(ERR, "ib_post_send failed rc=%x\n", rc);
-			smbd_mr_disable_locked(mr);
+			/*
+			 * This changes the status, so we disable
+			 * the mr above once our IB_WR_REG_MR
+			 * completed.
+			 */
 			smbd_disconnect_rdma_connection(sc);
-			goto done;
+			if (atomic_dec_and_test(&sc->mr_io.used.count))
+				wake_up(&sc->mr_io.cleanup.wait_queue);
+			mutex_unlock(&mr->mutex);
+			goto lock_again;
 		}
+
+		/*
+		 * We still hold the reference to mr
+		 * so we can unlock while waiting.
+		 */
+		mutex_unlock(&mr->mutex);
 		wait_for_completion(&mr->invalidate_done);
-		mr->need_invalidate = false;
+		mutex_lock(&mr->mutex);
+		/*
+		 * destroy_mr_list() may have disabled the mr
+		 * meanwhile, don't look at sc then.
+		 */
+		if (mr->state == SMBDIRECT_MR_DISABLED)
+			goto put_kref;
+		/*
+		 * If the connection went away while we waited,
+		 * disable the mr above, as upstream does via
+		 * lock_again. Otherwise keep the state set by
+		 * local_inv_done(), an SMBDIRECT_MR_ERROR mr
+		 * goes to smbd_mr_recovery_work() below.
+		 */
+		if (sc->status != SMBDIRECT_SOCKET_CONNECTED) {
+			mutex_unlock(&mr->mutex);
+			goto lock_again;
+		}
 	} else
 		/*
 		 * For remote invalidation, just set it to SMBDIRECT_MR_INVALIDATED
@@ -3116,7 +3490,6 @@ void smbd_deregister_mr(struct smbdirect_mr_io *mr)
 		 */
 		queue_work(sc->workqueue, &sc->mr_io.recovery_work);
 
-done:
 	if (atomic_dec_and_test(&sc->mr_io.used.count))
 		wake_up(&sc->mr_io.cleanup.wait_queue);
 
@@ -3137,6 +3510,63 @@ put_kref:
 	 */
 	if (!kref_put(&mr->kref, smbd_mr_free_locked))
 		mutex_unlock(&mr->mutex);
+}
+
+static void smbd_invalidate_rkey(struct smbdirect_socket *sc, u32 rkey)
+{
+	u32 base_tag = rkey & ~U8_MAX;
+	struct smbdirect_mr_io *mr;
+	unsigned long flags;
+
+	/*
+	 * This might be called from an interrupt context,
+	 * so we can't call mutex_lock(&mr->mutex); here.
+	 *
+	 * We run under the sc->mr_io.all.lock spin_lock
+	 */
+	spin_lock_irqsave(&sc->mr_io.all.lock, flags);
+
+	mr = xa_load(&sc->mr_io.all.tags, base_tag);
+	if (!mr) {
+		log_rdma_mr(INFO,
+			"xa_load() for base_tag=0x%x rkey=0x%x failed\n",
+			base_tag, rkey);
+		goto done;
+	}
+
+	if (!mr->need_invalidate) {
+		log_rdma_mr(INFO,
+			"invalidate rkey=0x%x for base_tag=0x%x not registered\n",
+			rkey, base_tag);
+		goto done;
+	}
+
+	if (WARN_ON_ONCE(mr->base_tag != base_tag))
+		goto done; /* internal error */
+
+	if (WARN_ON_ONCE(!mr->mr))
+		goto done; /* internal error */
+
+	if (mr->mr->rkey != rkey) {
+		/*
+		 * Maybe a local invalidate was faster
+		 * than the remote invalidate
+		 */
+		log_rdma_mr(INFO,
+			"invalidate rkey=0x%x for base_tag=0x%x stale rkey=0x%x\n",
+			rkey, base_tag, mr->mr->rkey);
+		goto done;
+	}
+
+	/*
+	 * We can skip IB_WR_LOCAL_INV in
+	 * smbd_deregister_mr()
+	 */
+	mr->state = SMBDIRECT_MR_INVALIDATED;
+	mr->need_invalidate = false;
+
+done:
+	spin_unlock_irqrestore(&sc->mr_io.all.lock, flags);
 }
 
 static bool smb_set_sge(struct smb_extract_to_rdma *rdma,
