@@ -246,20 +246,39 @@ static void smb_direct_disconnect_rdma_work(struct work_struct *work)
 {
 	struct smbdirect_socket *sc =
 		container_of(work, struct smbdirect_socket, disconnect_work);
-
-	if (sc->first_error == 0)
-		sc->first_error = -ECONNABORTED;
+	unsigned long flags;
 
 	/*
-	 * make sure this and other work is not queued again
+	 * make sure this work is not queued again
+	 * but here we don't block and avoid
+	 * disable_work_sync()
+	 */
+	disable_work(&sc->disconnect_work);
+
+	/*
+	 * first_error is set under cleanup_lock, together with
+	 * disabling the other work items, see cleanup_lock: an
+	 * activation either happened before or sees first_error.
+	 *
+	 * make sure other work is not queued again
 	 * but here we don't block and avoid
 	 * disable[_delayed]_work_sync()
 	 */
-	disable_work(&sc->disconnect_work);
+	spin_lock_irqsave(&sc->cleanup_lock, flags);
+	if (sc->first_error == 0)
+		WRITE_ONCE(sc->first_error, -ECONNABORTED);
 	disable_work(&sc->connect.work);
 	disable_work(&sc->recv_io.posted.refill_work);
 	disable_delayed_work(&sc->idle.timer_work);
 	disable_work(&sc->idle.immediate_work);
+	spin_unlock_irqrestore(&sc->cleanup_lock, flags);
+
+	/*
+	 * Like in smb_direct_disconnect_rdma_connection(),
+	 * first_error needs to be seen before the status
+	 * changes below.
+	 */
+	smp_wmb();
 
 	switch (sc->status) {
 	case SMBDIRECT_SOCKET_NEGOTIATE_NEEDED:
@@ -304,18 +323,33 @@ static void smb_direct_disconnect_rdma_work(struct work_struct *work)
 static void
 smb_direct_disconnect_rdma_connection(struct smbdirect_socket *sc)
 {
-	if (sc->first_error == 0)
-		sc->first_error = -ECONNABORTED;
+	unsigned long flags;
 
 	/*
+	 * first_error is set under cleanup_lock, together with
+	 * disabling the work items, see cleanup_lock: an activation
+	 * either happened before or sees first_error.
+	 *
 	 * make sure other work (than disconnect_work) is
 	 * not queued again but here we don't block and avoid
 	 * disable[_delayed]_work_sync()
 	 */
+	spin_lock_irqsave(&sc->cleanup_lock, flags);
+	if (sc->first_error == 0)
+		WRITE_ONCE(sc->first_error, -ECONNABORTED);
 	disable_work(&sc->connect.work);
 	disable_work(&sc->recv_io.posted.refill_work);
 	disable_work(&sc->idle.immediate_work);
 	disable_delayed_work(&sc->idle.timer_work);
+	spin_unlock_irqrestore(&sc->cleanup_lock, flags);
+
+	/*
+	 * Callers of SMBDIRECT_CHECK_STATUS_{WARN,DISCONNECT}()
+	 * may run concurrently without our locks, they need
+	 * to see first_error before the status changes below,
+	 * see __SMBDIRECT_CHECK_STATUS_FAILED().
+	 */
+	smp_wmb();
 
 	switch (sc->status) {
 	case SMBDIRECT_SOCKET_RESOLVE_ADDR_FAILED:
@@ -822,13 +856,13 @@ static void smb_direct_negotiate_recv_done(struct ib_cq *cq, struct ib_wc *wc)
 	 * smb_direct_cm_handler() will do it, when
 	 * RDMA_CM_EVENT_ESTABLISHED arrived.
 	 */
-	spin_lock_irqsave(&sc->connect.lock, flags);
+	spin_lock_irqsave(&sc->cleanup_lock, flags);
 	if (!sc->first_error) {
 		INIT_WORK(&sc->connect.work, smb_direct_negotiate_recv_work);
 		if (sc->status == SMBDIRECT_SOCKET_NEGOTIATE_NEEDED)
 			queue_work(sc->workqueue, &sc->connect.work);
 	}
-	spin_unlock_irqrestore(&sc->connect.lock, flags);
+	spin_unlock_irqrestore(&sc->cleanup_lock, flags);
 }
 
 static void smb_direct_negotiate_recv_work(struct work_struct *work)
@@ -1118,6 +1152,16 @@ static void send_done(struct ib_cq *cq, struct ib_wc *wc)
 	lcredits += 1;
 
 	if (wc->status != IB_WC_SUCCESS || wc->opcode != IB_WC_SEND) {
+		/*
+		 * The signaled send_io was counted in
+		 * send_io.pending.count by smb_direct_post_send(),
+		 * so drop it also on failure, otherwise
+		 * smb_direct_writev() waits forever.
+		 * The unsignaled siblings arriving via
+		 * skip_free were not counted.
+		 */
+		if (atomic_dec_and_test(&sc->send_io.pending.count))
+			wake_up(&sc->send_io.pending.zero_wait_queue);
 skip_free:
 		pr_err("Send error. status='%s (%d)', opcode=%d\n",
 		       ib_wc_status_msg(wc->status), wc->status,
@@ -1197,6 +1241,8 @@ static int smb_direct_post_send(struct smbdirect_socket *sc,
 	if (ret) {
 		pr_err("failed to post send: %d\n", ret);
 		smb_direct_disconnect_rdma_connection(sc);
+		if (atomic_dec_and_test(&sc->send_io.pending.count))
+			wake_up(&sc->send_io.pending.zero_wait_queue);
 	}
 	return ret;
 }
@@ -1210,6 +1256,7 @@ static void smb_direct_send_ctx_init(struct smbdirect_send_batch *send_ctx,
 	send_ctx->need_invalidate_rkey = need_invalidate_rkey;
 	send_ctx->remote_key = remote_key;
 	send_ctx->credit = 0;
+	send_ctx->msg_cnt = 0;
 }
 
 static int smb_direct_flush_send_list(struct smbdirect_socket *sc,
@@ -1270,6 +1317,56 @@ release_credit:
 	}
 
 	return ret;
+}
+
+/*
+ * Abort the PDU of a batch after an error, instead of flushing it with
+ * is_last=true.
+ *
+ * All fragments of a PDU use the same batch. If some of them were
+ * already added to the batch, possibly posted by a flush with
+ * is_last=false, the peer can no longer get a complete PDU, its
+ * remaining_data_length would just continue with the next PDU. So the
+ * messages not posted yet are freed and the connection is torn down.
+ *
+ * If nothing of the PDU was built yet, e.g. the wait for the first
+ * credit failed, only the batch credit is given back.
+ */
+static void smb_direct_abort_send_list(struct smbdirect_socket *sc,
+				       struct smbdirect_send_batch *send_ctx)
+{
+	struct smbdirect_send_io *msg, *next;
+	u32 freed = 0;
+
+	list_for_each_entry_safe(msg, next, &send_ctx->msg_list, sibling_list) {
+		list_del_init(&msg->sibling_list);
+		smb_direct_free_sendmsg(sc, msg);
+		freed++;
+	}
+	send_ctx->wr_cnt = 0;
+
+	/*
+	 * Each message took a local and a send credit,
+	 * see smb_direct_post_send_data().
+	 */
+	if (freed) {
+		atomic_add(freed, &sc->send_io.credits.count);
+		wake_up(&sc->send_io.credits.wait_queue);
+		atomic_add(freed, &sc->send_io.lcredits.count);
+		wake_up(&sc->send_io.lcredits.wait_queue);
+	}
+
+	if (send_ctx->credit) {
+		atomic_add(send_ctx->credit, &sc->send_io.bcredits.count);
+		send_ctx->credit = 0;
+		wake_up(&sc->send_io.bcredits.wait_queue);
+	}
+
+	if (send_ctx->msg_cnt) {
+		pr_err("aborting a partial PDU after %u message(s)\n",
+		       send_ctx->msg_cnt);
+		smb_direct_disconnect_rdma_connection(sc);
+	}
 }
 
 static int wait_for_credits(struct smbdirect_socket *sc,
@@ -1498,6 +1595,7 @@ static int post_sendmsg(struct smbdirect_socket *sc,
 		}
 		list_add_tail(&msg->sibling_list, &send_ctx->msg_list);
 		send_ctx->wr_cnt++;
+		send_ctx->msg_cnt++;
 		return 0;
 	}
 
@@ -1546,8 +1644,9 @@ static int smb_direct_post_send_data(struct smbdirect_socket *sc,
 					       sc->status != SMBDIRECT_SOCKET_CONNECTED);
 		if (sc->status != SMBDIRECT_SOCKET_CONNECTED)
 			ret = -ENOTCONN;
+		/* we already have a send credit to give back */
 		if (ret < 0)
-			goto credit_failed;
+			goto header_failed;
 
 		new_credits = manage_credits_prior_sending(sc);
 	}
@@ -1612,12 +1711,28 @@ err:
 	smb_direct_free_sendmsg(sc, msg);
 flush_failed:
 header_failed:
+	/*
+	 * The peer never got the credits we granted in this message.
+	 */
+	if (new_credits) {
+		atomic_sub(new_credits, &sc->recv_io.credits.count);
+		atomic_add(new_credits, &sc->recv_io.credits.available);
+	}
 	atomic_inc(&sc->send_io.credits.count);
+	wake_up(&sc->send_io.credits.wait_queue);
 credit_failed:
 	atomic_inc(&sc->send_io.lcredits.count);
+	wake_up(&sc->send_io.lcredits.wait_queue);
 lcredit_failed:
-	atomic_add(send_ctx->credit, &sc->send_io.bcredits.count);
-	send_ctx->credit = 0;
+	/*
+	 * The batch credit of a batch of the caller is given back by
+	 * smb_direct_flush_send_list().
+	 */
+	if (send_ctx == &_send_ctx && send_ctx->credit) {
+		atomic_add(send_ctx->credit, &sc->send_io.bcredits.count);
+		send_ctx->credit = 0;
+		wake_up(&sc->send_io.bcredits.wait_queue);
+	}
 bcredit_failed:
 	return ret;
 }
@@ -1750,9 +1865,19 @@ static int smb_direct_writev(struct ksmbd_transport *t,
 	}
 
 done:
-	ret = smb_direct_flush_send_list(sc, &send_ctx, true);
-	if (unlikely(!ret && error))
+	if (unlikely(error)) {
+		/*
+		 * Don't post a partial PDU, see
+		 * smb_direct_abort_send_list().
+		 * Fragments may have been posted already, so we
+		 * still wait for them below, they may use the
+		 * pages of the caller.
+		 */
+		smb_direct_abort_send_list(sc, &send_ctx);
 		ret = error;
+	} else {
+		ret = smb_direct_flush_send_list(sc, &send_ctx, true);
+	}
 
 	/*
 	 * As an optimization, we don't wait for individual I/O to finish
@@ -1761,9 +1886,15 @@ done:
 	 * that means all the I/Os have been out and we are good to return
 	 */
 
+	/*
+	 * Also wait if the connection is broken: the device may still
+	 * read the pages of the caller for posted messages, e.g. earlier
+	 * fragments of a PDU that smb_direct_abort_send_list() gave up.
+	 * Once the teardown moved the QP to the error state,
+	 * they complete with IB_WC_WR_FLUSH_ERR.
+	 */
 	wait_event(sc->send_io.pending.zero_wait_queue,
-		   atomic_read(&sc->send_io.pending.count) == 0 ||
-		   sc->status != SMBDIRECT_SOCKET_CONNECTED);
+		   atomic_read(&sc->send_io.pending.count) == 0);
 	if (sc->status != SMBDIRECT_SOCKET_CONNECTED && ret == 0)
 		ret = -ENOTCONN;
 
@@ -2008,10 +2139,10 @@ static int smb_direct_cm_handler(struct rdma_cm_id *cm_id,
 		if (SMBDIRECT_CHECK_STATUS_DISCONNECT(sc, SMBDIRECT_SOCKET_RDMA_CONNECT_RUNNING))
 			break;
 		sc->status = SMBDIRECT_SOCKET_NEGOTIATE_NEEDED;
-		spin_lock_irqsave(&sc->connect.lock, flags);
+		spin_lock_irqsave(&sc->cleanup_lock, flags);
 		if (!sc->first_error)
 			queue_work(sc->workqueue, &sc->connect.work);
-		spin_unlock_irqrestore(&sc->connect.lock, flags);
+		spin_unlock_irqrestore(&sc->cleanup_lock, flags);
 		wake_up(&sc->status_wait);
 		break;
 	}
@@ -2513,6 +2644,34 @@ err:
 	return ret;
 }
 
+/*
+ * INIT_WORK() on a work item that may be queued concurrently corrupts
+ * it, so the work items of the data transfer phase are activated
+ * before anything can queue them, and only if the teardown didn't
+ * start, see cleanup_lock.
+ */
+static void smb_direct_init_immediate_work(struct smbdirect_socket *sc)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&sc->cleanup_lock, flags);
+	if (!sc->first_error)
+		INIT_WORK(&sc->idle.immediate_work,
+			  smb_direct_send_immediate_work);
+	spin_unlock_irqrestore(&sc->cleanup_lock, flags);
+}
+
+static void smb_direct_init_refill_work(struct smbdirect_socket *sc)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&sc->cleanup_lock, flags);
+	if (!sc->first_error)
+		INIT_WORK(&sc->recv_io.posted.refill_work,
+			  smb_direct_post_recv_credits);
+	spin_unlock_irqrestore(&sc->cleanup_lock, flags);
+}
+
 static int smb_direct_prepare(struct ksmbd_transport *t)
 {
 	struct smb_direct_transport *st = SMBD_TRANS(t);
@@ -2611,11 +2770,11 @@ put:
 	 * The message that grants the credits to the client is
 	 * the negotiate response.
 	 */
-	INIT_WORK(&sc->recv_io.posted.refill_work, smb_direct_post_recv_credits);
+	smb_direct_init_refill_work(sc);
 	smb_direct_post_recv_credits(&sc->recv_io.posted.refill_work);
 	if (unlikely(sc->first_error))
 		return sc->first_error;
-	INIT_WORK(&sc->idle.immediate_work, smb_direct_send_immediate_work);
+	smb_direct_init_immediate_work(sc);
 
 respond:
 	ret = smb_direct_send_negotiate_response(sc, ret);

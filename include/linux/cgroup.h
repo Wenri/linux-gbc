@@ -53,6 +53,7 @@ struct kernel_clone_args;
 enum css_task_iter_flags {
 	CSS_TASK_ITER_PROCS    = (1U << 0),  /* walk only threadgroup leaders */
 	CSS_TASK_ITER_THREADED = (1U << 1),  /* walk all threaded css_sets in the domain */
+	CSS_TASK_ITER_WITH_DEAD = (1U << 2),  /* include exiting tasks */
 	CSS_TASK_ITER_SKIPPED  = (1U << 16), /* internal flags */
 };
 
@@ -417,6 +418,11 @@ static inline bool css_is_dying(struct cgroup_subsys_state *css)
 static inline bool css_is_online(struct cgroup_subsys_state *css)
 {
 	return css->flags & CSS_ONLINE;
+}
+
+static inline bool css_is_released(struct cgroup_subsys_state *css)
+{
+	return css->flags & CSS_RELEASED;
 }
 
 static inline bool css_is_self(struct cgroup_subsys_state *css)

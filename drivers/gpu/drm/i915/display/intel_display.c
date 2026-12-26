@@ -119,6 +119,7 @@
 #include "intel_psr_regs.h"
 #include "intel_sdvo.h"
 #include "intel_snps_phy.h"
+#include "intel_step.h"
 #include "intel_tc.h"
 #include "intel_tdf.h"
 #include "intel_tv.h"
@@ -1809,6 +1810,11 @@ bool intel_phy_is_combo(struct intel_display *display, enum phy phy)
 		return false;
 }
 
+static bool intel_phy_is_edp_on_tc(struct intel_display *display, enum phy phy)
+{
+	return DISPLAY_RUNTIME_INFO(display)->edp_typec_support && phy == PHY_B;
+}
+
 /*
  * This function returns true if the DDI port respective to the PHY enumeration
  * is a Type-C capable port.
@@ -1828,6 +1834,9 @@ bool intel_phy_is_tc(struct intel_display *display, enum phy phy)
 	 */
 	if (display->platform.dgfx)
 		return false;
+
+	if (intel_phy_is_edp_on_tc(display, phy))
+		return true;
 
 	if (DISPLAY_VER(display) >= 13)
 		return phy >= PHY_F && phy <= PHY_I;
@@ -1875,6 +1884,9 @@ enum phy intel_port_to_phy(struct intel_display *display, enum port port)
  */
 enum tc_port intel_port_to_tc(struct intel_display *display, enum port port)
 {
+	if (intel_phy_is_edp_on_tc(display, intel_port_to_phy(display, port)))
+		return TC_PORT_1;
+
 	if (DISPLAY_VER(display) >= 12)
 		return TC_PORT_1 + port - PORT_TC1;
 	else
@@ -2717,7 +2729,9 @@ static void intel_set_transcoder_timings(const struct intel_crtc_state *crtc_sta
 	 * be deprecated in upcoming platforms, avoid writing these bits for the
 	 * platforms that do not use legacy Timing Generator.
 	 */
-	if (intel_vrr_always_use_vrr_tg(display))
+	if (intel_vrr_always_use_vrr_tg(display) &&
+	    (!display->platform.novalake ||
+	     IS_DISPLAY_STEP(display, STEP_A0, STEP_B0)))
 		crtc_vtotal = 1;
 
 	intel_de_write(display, TRANS_VTOTAL(display, cpu_transcoder),
@@ -2802,7 +2816,9 @@ static void intel_set_transcoder_timings_lrr(const struct intel_crtc_state *crtc
 	 * be deprecated in upcoming platforms, avoid writing these bits for the
 	 * platforms that do not use legacy Timing Generator.
 	 */
-	if (intel_vrr_always_use_vrr_tg(display))
+	if (intel_vrr_always_use_vrr_tg(display) &&
+	    (!display->platform.novalake ||
+	     IS_DISPLAY_STEP(display, STEP_A0, STEP_B0)))
 		crtc_vtotal = 1;
 
 	/*
